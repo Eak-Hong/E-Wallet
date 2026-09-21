@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "199321457789",
+    "project_id": "e-wallet-83260",
+    "storage_bucket": "e-wallet-83260.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:199321457789:android:9075c5e22be0ddf0030d14",
+        "android_client_info": {
+          "package_name": "com.example.banking_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAHwar9tasI5WrrPjIH9PdEcISUdB7nIiU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
