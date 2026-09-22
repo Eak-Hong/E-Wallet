@@ -94,16 +94,16 @@ class EmailOtpService {
       // SEND OTP THROUGH GOOGLE APPS SCRIPT
       // ========================================================
 
-      final response = await http.post(
-        Uri.parse(_emailApiUrl),
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({
-          'email': email,
-          'otp': otp,
-        }),
-      );
+        final response = await http.post(
+          Uri.parse(_emailApiUrl),
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: {
+            'email': email,
+            'otp': otp,
+          },
+        );
 
       print('================================');
       print('EMAIL API STATUS: ${response.statusCode}');

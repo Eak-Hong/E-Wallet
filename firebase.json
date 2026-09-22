@@ -1,1 +1,56 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"e-wallet-83260","appId":"1:199321457789:android:9075c5e22be0ddf0030d14","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"e-wallet-83260","configurations":{"android":"1:199321457789:android:9075c5e22be0ddf0030d14","ios":"1:199321457789:ios:b24c68a639598dd4030d14","macos":"1:199321457789:ios:b24c68a639598dd4030d14","web":"1:199321457789:web:c9e3e647fb8740c7030d14","windows":"1:199321457789:web:38b7eeaaf3f065a2030d14"}}}}},"functions":[{"source":"functions","codebase":"default","disallowLegacyRuntimeConfig":true,"ignore":["node_modules",".git","firebase-debug.log","firebase-debug.*.log","*.local"],"predeploy":["npm --prefix \"$RESOURCE_DIR\" run lint"]}]}
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "e-wallet-83260",
+          "appId": "1:199321457789:android:9075c5e22be0ddf0030d14",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "e-wallet-83260",
+          "configurations": {
+            "android": "1:199321457789:android:9075c5e22be0ddf0030d14",
+            "ios": "1:199321457789:ios:b24c68a639598dd4030d14",
+            "macos": "1:199321457789:ios:b24c68a639598dd4030d14",
+            "web": "1:199321457789:web:c9e3e647fb8740c7030d14",
+            "windows": "1:199321457789:web:38b7eeaaf3f065a2030d14"
+          }
+        }
+      }
+    }
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "disallowLegacyRuntimeConfig": true,
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "*.local"
+      ],
+      "predeploy": [
+        "npm --prefix \"$RESOURCE_DIR\" run lint"
+      ]
+    }
+  ],
+  "hosting": {
+    "public": "build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  }
+}
