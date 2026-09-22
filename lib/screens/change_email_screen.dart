@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/app_text.dart';
-import '../services/language_service.dart';
 
 class ChangeEmailScreen extends StatefulWidget {
   final String currentEmail;
@@ -105,10 +104,6 @@ class _ChangeEmailScreenState
 
   @override
   Widget build(BuildContext context) {
-    final language =
-        LanguageService
-            .languageNotifier
-            .value;
 
     final scheme =
         Theme.of(context).colorScheme;

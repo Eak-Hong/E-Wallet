@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:typed_data';
+
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -652,14 +652,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // VALIDATE EMAIL
   // ============================================================
 
-  bool _isValidEmail(
-    String email,
-  ) {
-    return RegExp(
-      r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-    ).hasMatch(email);
-  }
-
   // ============================================================
   // CHANGE EMAIL
   // ============================================================
@@ -911,9 +903,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
         final email =
             UserService.currentUserEmail;
-
-        final phone =
-            UserService.currentUserPhone;
 
         final accountNumber =
             currentAccount?['accountNumber']
