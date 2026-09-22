@@ -1,5 +1,5 @@
-
-import 'dart:io';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -270,44 +270,51 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // PICK PROFILE PHOTO
   // ============================================================
 
-  Future<void> _pickProfilePhoto(
-    ImageSource source,
-  ) async {
-    try {
-      final XFile? image =
-          await _picker.pickImage(
-        source: source,
-        imageQuality: 80,
-      );
+      Future<void> _pickProfilePhoto(
+      ImageSource source,
+      ) async {
+      try {
+        final XFile? image =
+            await _picker.pickImage(
+              source: source,
+              maxWidth: 500,
+              maxHeight: 500,
+              imageQuality: 70,
+            );
 
-      if (image == null) return;
+        if (image == null) return;
 
-      final userId =
-          UserService.currentUserId;
+        final userId =
+            UserService.currentUserId;
 
-      if (userId.isEmpty) return;
+        if (userId.isEmpty) return;
 
-      await ProfilePhotoService.savePhoto(
-        userId,
-        File(image.path),
-      );
+        final String photoData =
+            await ProfilePhotoService.savePhoto(
+          userId,
+          image,
+        );
 
-      if (!mounted) return;
+        if (!mounted) return;
 
-      setState(() {
-        profilePhotoPath = image.path;
-      });
-    } catch (e) {
-      if (!mounted) return;
+        setState(() {
+          profilePhotoPath = photoData;
+        });
+      } catch (e) {
+        debugPrint(
+          'PROFILE PHOTO ERROR: $e',
+        );
 
-      _showMessage(
-        AppText.get(
-          'unable_to_select_photo',
-        ),
-        error: true,
-      );
+        if (!mounted) return;
+
+        _showMessage(
+          AppText.get(
+            'unable_to_select_photo',
+          ),
+          error: true,
+        );
+      }
     }
-  }
 
   // ============================================================
   // REMOVE PROFILE PHOTO
@@ -973,34 +980,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               CircleAvatar(
                                 radius: 55,
                                 backgroundColor:
-                                    scheme
-                                        .primaryContainer,
+                                    scheme.primaryContainer,
                                 backgroundImage:
-                                    profilePhotoPath !=
-                                                null &&
-                                            File(
-                                              profilePhotoPath!,
-                                            ).existsSync()
-                                        ? FileImage(
-                                            File(
-                                              profilePhotoPath!,
+                                    profilePhotoPath != null
+                                        ? MemoryImage(
+                                            base64Decode(
+                                              profilePhotoPath!
+                                                  .split(',')
+                                                  .last,
                                             ),
                                           )
                                         : null,
                                 child:
-                                    profilePhotoPath ==
-                                                null ||
-                                            !File(
-                                              profilePhotoPath!,
-                                            ).existsSync()
+                                    profilePhotoPath == null
                                         ? Icon(
                                             Icons.person,
                                             size: 60,
-                                            color:
-                                                scheme.primary,
+                                            color: scheme.primary,
                                           )
                                         : null,
-                              ),
+                                      ),
                               Container(
                                 padding:
                                     const EdgeInsets.all(9),
