@@ -823,12 +823,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ),
                                   ],
                                 ),
-                                child: Icon(
-                                  Icons
-                                      .account_balance_wallet_rounded,
-                                  size: 46,
-                                  color: colors
-                                      .primary,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Image.asset(
+                                    'assets/images/ewallet_logo.png',
+                                    fit: BoxFit.contain,
+                                  ),
                                 ),
                               ),
 
