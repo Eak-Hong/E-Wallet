@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 
 import '../services/app_text.dart';
 import '../services/language_service.dart';
@@ -13,8 +15,20 @@ class ScanQrScreen extends StatefulWidget {
 }
 
 class _ScanQrScreenState extends State<ScanQrScreen> {
+    @override
+  void initState() {
+    super.initState();
+
+    if (kIsWeb) {
+      MobileScannerPlatform.instance.setWebBarcodeReader(
+        WebBarcodeReader.zxingWasm,
+      );
+    }
+  }
   final MobileScannerController scannerController =
-      MobileScannerController();
+      MobileScannerController(
+    facing: CameraFacing.back,
+  );
 
   bool isScanned = false;
   bool isFlashOn = false;
@@ -52,7 +66,7 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
   }
 
   // ============================================================
-  // HANDLE QR SCAN
+  // MOBILE QR SCAN
   // ============================================================
 
   void _handleScan(BarcodeCapture capture) {
@@ -82,10 +96,20 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
   }
 
   // ============================================================
+  // WEB QR SCAN
+  // ============================================================
+
+  // ============================================================
   // TOGGLE FLASH
   // ============================================================
 
   Future<void> _toggleFlash() async {
+    // Web browsers do not support the mobile_scanner
+    // torch controller, so don't call it on Web.
+    if (kIsWeb) {
+      return;
+    }
+
     await scannerController.toggleTorch();
 
     if (!mounted) {
@@ -98,14 +122,6 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
   }
 
   // ============================================================
-  // SWITCH CAMERA
-  // ============================================================
-
-  Future<void> _switchCamera() async {
-    await scannerController.switchCamera();
-  }
-
-  // ============================================================
   // DISPOSE
   // ============================================================
 
@@ -114,6 +130,33 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
     scannerController.dispose();
     super.dispose();
   }
+
+  // ============================================================
+  // CAMERA WIDGET
+  // ============================================================
+
+        Widget _buildCamera() {
+        return MobileScanner(
+          controller: scannerController,
+          onDetect: _handleScan,
+          errorBuilder: (context, error) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'Camera error:\n\n'
+                  '${error.errorDetails?.message ?? error.errorCode.name}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      }
 
   // ============================================================
   // BUILD
@@ -129,9 +172,9 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
         return Scaffold(
           backgroundColor: Colors.black,
 
-          // ========================================================
+          // ======================================================
           // APP BAR
-          // ========================================================
+          // ======================================================
 
           appBar: AppBar(
             backgroundColor: Colors.black,
@@ -160,35 +203,34 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
             actions: [
               IconButton(
                 tooltip: AppText.get('flash'),
-                onPressed: _toggleFlash,
+                onPressed: kIsWeb ? null : _toggleFlash,
                 icon: Icon(
                   isFlashOn
                       ? Icons.flash_on_rounded
                       : Icons.flash_off_rounded,
-                  color: isFlashOn
-                      ? Colors.amber
-                      : Colors.white,
+                  color: kIsWeb
+                      ? Colors.white38
+                      : (isFlashOn
+                          ? Colors.amber
+                          : Colors.white),
                 ),
               ),
             ],
           ),
 
-          // ========================================================
+          // ======================================================
           // CAMERA
-          // ========================================================
+          // ======================================================
 
           body: Stack(
             children: [
               Positioned.fill(
-                child: MobileScanner(
-                  controller: scannerController,
-                  onDetect: _handleScan,
-                ),
+                child: _buildCamera(),
               ),
 
-              // ======================================================
+              // ====================================================
               // DARK OVERLAY
-              // ======================================================
+              // ====================================================
 
               Positioned.fill(
                 child: IgnorePointer(
@@ -202,9 +244,9 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                 ),
               ),
 
-              // ======================================================
+              // ====================================================
               // TOP INSTRUCTION
-              // ======================================================
+              // ====================================================
 
               Positioned(
                 top: 30,
@@ -232,11 +274,12 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                         width: 40,
                         height: 40,
                         decoration: BoxDecoration(
-                          color: primaryColor(context)
-                              .withValues(alpha: 0.2),
+                          color: primaryColor(context).withValues(
+                            alpha: 0.2,
+                          ),
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(
+                        child: const Icon(
                           Icons.qr_code_scanner_rounded,
                           color: Colors.white,
                           size: 23,
@@ -263,9 +306,9 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                 ),
               ),
 
-              // ======================================================
+              // ====================================================
               // SCANNING FRAME
-              // ======================================================
+              // ====================================================
 
               Center(
                 child: SizedBox(
@@ -273,7 +316,6 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                   height: 285,
                   child: Stack(
                     children: [
-                      // Top-left
                       Positioned(
                         top: 0,
                         left: 0,
@@ -284,7 +326,6 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                         ),
                       ),
 
-                      // Top-right
                       Positioned(
                         top: 0,
                         right: 0,
@@ -295,7 +336,6 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                         ),
                       ),
 
-                      // Bottom-left
                       Positioned(
                         bottom: 0,
                         left: 0,
@@ -306,7 +346,6 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                         ),
                       ),
 
-                      // Bottom-right
                       Positioned(
                         bottom: 0,
                         right: 0,
@@ -317,7 +356,6 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                         ),
                       ),
 
-                      // Scanning line
                       if (!isScanned)
                         Positioned(
                           left: 18,
@@ -329,9 +367,8 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                               color: primaryColor(context),
                               boxShadow: [
                                 BoxShadow(
-                                  color:
-                                      primaryColor(context)
-                                          .withValues(
+                                  color: primaryColor(context)
+                                      .withValues(
                                     alpha: 0.8,
                                   ),
                                   blurRadius: 10,
@@ -346,13 +383,12 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                 ),
               ),
 
-              // ======================================================
+              // ====================================================
               // QR LABEL
-              // ======================================================
+              // ====================================================
 
               Positioned(
-                top: MediaQuery.of(context).size.height *
-                    0.50,
+                top: MediaQuery.of(context).size.height * 0.50,
                 left: 30,
                 right: 30,
                 child: Text(
@@ -372,9 +408,9 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                 ),
               ),
 
-              // ======================================================
+              // ====================================================
               // BOTTOM CONTROLS
-              // ======================================================
+              // ====================================================
 
               Positioned(
                 left: 24,
@@ -409,31 +445,14 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                         active: isFlashOn,
                         onTap: _toggleFlash,
                       ),
-
-                      Container(
-                        width: 1,
-                        height: 38,
-                        color: Colors.white.withValues(
-                          alpha: 0.18,
-                        ),
-                      ),
-
-                      _scannerButton(
-                        context: context,
-                        icon:
-                            Icons.flip_camera_ios_rounded,
-                        label:
-                            AppText.get('switch_camera'),
-                        onTap: _switchCamera,
-                      ),
                     ],
                   ),
                 ),
               ),
 
-              // ======================================================
+              // ====================================================
               // SCANNING STATUS
-              // ======================================================
+              // ====================================================
 
               if (isScanned)
                 Positioned.fill(
@@ -443,16 +462,12 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                     ),
                     child: Center(
                       child: Container(
-                        margin:
-                            const EdgeInsets.symmetric(
+                        margin: const EdgeInsets.symmetric(
                           horizontal: 40,
                         ),
-                        padding:
-                            const EdgeInsets.all(28),
+                        padding: const EdgeInsets.all(28),
                         decoration: BoxDecoration(
-                          color: theme
-                              .colorScheme
-                              .surface,
+                          color: theme.colorScheme.surface,
                           borderRadius:
                               BorderRadius.circular(26),
                         ),
@@ -463,8 +478,7 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                               width: 70,
                               height: 70,
                               decoration: BoxDecoration(
-                                color: Colors.green
-                                    .withValues(
+                                color: Colors.green.withValues(
                                   alpha: 0.12,
                                 ),
                                 shape: BoxShape.circle,
@@ -479,14 +493,11 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                             const SizedBox(height: 18),
 
                             Text(
-                              AppText.get(
-                                'qr_scanned',
-                              ),
+                              AppText.get('qr_scanned'),
                               textAlign: TextAlign.center,
                               style: appFont.copyWith(
                                 fontSize: 20,
-                                fontWeight:
-                                    FontWeight.bold,
+                                fontWeight: FontWeight.bold,
                                 color: textColor(context),
                               ),
                             ),
@@ -494,15 +505,13 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                             const SizedBox(height: 8),
 
                             Text(
-                              AppText.get(
-                                'processing_qr',
-                              ),
+                              AppText.get('processing_qr'),
                               textAlign: TextAlign.center,
                               style: appFont.copyWith(
                                 fontSize: 14,
-                                color:
-                                    theme.colorScheme
-                                        .onSurfaceVariant,
+                                color: theme
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                             ),
                           ],
@@ -573,9 +582,7 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
                   : Colors.white,
               size: 27,
             ),
-
             const SizedBox(height: 5),
-
             Text(
               label,
               style: appFont.copyWith(
