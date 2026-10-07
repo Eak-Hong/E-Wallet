@@ -1,6 +1,7 @@
 require("dotenv").config();
 
 const express = require("express");
+const cors = require("cors");
 const {initializeApp, cert} = require("firebase-admin/app");
 const {getFirestore} = require("firebase-admin/firestore");
 const {getAuth} = require("firebase-admin/auth");
@@ -34,6 +35,7 @@ console.log("OneSignal App ID loaded.");
 console.log("OneSignal REST API Key loaded.");
 
 const app = express();
+app.use(cors());
 
 app.use(express.json());
 
