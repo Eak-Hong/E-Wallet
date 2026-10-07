@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:onesignal_flutter/onesignal_flutter.dart';
+import 'package:flutter/foundation.dart';
+import '../services/onesignal_web_service.dart';
 
 import 'register_screen.dart';
 import 'dashboard_screen.dart';
@@ -269,6 +272,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
       final String userId =
           firebaseUser.uid;
+
+      // ========================================================
+      // CONNECT ONESIGNAL USER
+      // ========================================================
+
+      if (kIsWeb) {
+        // OneSignal Web is tested on Firebase Hosting.
+      } else {
+        OneSignal.login(userId);
+      }
 
       // ========================================================
       // GET USER PROFILE FROM FIRESTORE

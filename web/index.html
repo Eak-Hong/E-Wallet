@@ -1,4 +1,37 @@
 <!DOCTYPE html><html><head>
+
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+
+<script>
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+
+  OneSignalDeferred.push(async function(OneSignal) {
+    await OneSignal.init({
+      appId: "bcdc90d6-30fe-4d64-a757-1ac53bb90c0f",
+    });
+
+    // Flutter Web can call this function after Firebase login.
+    window.setOneSignalExternalId = async function(userId) {
+      if (!userId) {
+        return;
+      }
+
+      try {
+        await OneSignal.login(userId);
+
+        console.log(
+          "OneSignal Web External ID set:",
+          userId
+        );
+      } catch (error) {
+        console.error(
+          "OneSignal Web login failed:",
+          error
+        );
+      }
+    };
+  });
+</script>
   <!--
     If you are serving your web app in a path other than the root, change the
     href value below to reflect the base path you are serving from.
@@ -114,25 +147,43 @@
   
   
   
-        <script>
-        if ('serviceWorker' in navigator) {
-          window.addEventListener('load', function () {
-            navigator.serviceWorker.register(
-              '/firebase-messaging-sw.js'
-            ).then(function (registration) {
-              console.log(
-                'Firebase Messaging Service Worker registered:',
-                registration.scope
-              );
-            }).catch(function (error) {
-              console.error(
-                'Firebase Messaging Service Worker registration failed:',
-                error
-              );
-            });
+      <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+
+          // Firebase Messaging Service Worker
+          navigator.serviceWorker.register(
+            '/firebase-messaging-sw.js'
+          ).then(function (registration) {
+            console.log(
+              'Firebase Messaging Service Worker registered:',
+              registration.scope
+            );
+          }).catch(function (error) {
+            console.error(
+              'Firebase Messaging Service Worker registration failed:',
+              error
+            );
           });
-        }
-      </script>
+
+          // OneSignal Service Worker
+          navigator.serviceWorker.register(
+            '/OneSignalSDKWorker.js'
+          ).then(function (registration) {
+            console.log(
+              'OneSignal Service Worker registered:',
+              registration.scope
+            );
+          }).catch(function (error) {
+            console.error(
+              'OneSignal Service Worker registration failed:',
+              error
+            );
+          });
+
+        });
+      }
+    </script>
 
       <script src="flutter_bootstrap.js" async=""></script>
 

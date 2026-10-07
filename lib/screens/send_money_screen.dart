@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:async';
+import 'dart:convert';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' as http;
 
 import '../services/wallet_service.dart';
 import '../services/transaction_service.dart';
@@ -1638,6 +1641,63 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     );
   }
 
+    // ============================================================
+    // SEND ONESIGNAL TRANSFER NOTIFICATION
+    // ============================================================
+
+    Future<void> _sendOneSignalTransferNotification({
+      required String receiverId,
+      required String senderName,
+      required double amount,
+    }) async {
+      try {
+        final User? user =
+            FirebaseAuth.instance.currentUser;
+
+        if (user == null) {
+          debugPrint(
+            'OneSignal notification skipped: user not logged in.',
+          );
+          return;
+        }
+
+          final String? idToken =
+              await user.getIdToken();
+            
+
+        if (idToken == null || idToken.isEmpty) {
+          debugPrint(
+            'OneSignal notification skipped: Firebase ID token missing.',
+          );
+          return;
+        }
+
+        final response = await http.post(
+          Uri.parse(
+            'http://192.168.1.16:3000/send-transfer-notification',
+          ),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $idToken',
+          },
+          body: jsonEncode({
+            'receiverId': receiverId,
+            'amount': amount,
+            'senderName': senderName,
+          }),
+        );
+
+        debugPrint(
+          'OneSignal backend response: '
+          '${response.statusCode} ${response.body}',
+        );
+      } catch (e) {
+        debugPrint(
+          'OneSignal transfer notification error: $e',
+        );
+      }
+    }
+
   // ============================================================
   // COMPLETE TRANSFER
   // ============================================================
@@ -1731,6 +1791,12 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
       type: 'received',
       amount: amount,
       personName: senderName,
+    );
+
+    await _sendOneSignalTransferNotification(
+      receiverId: receiverId,
+      senderName: senderName,
+      amount: amount,
     );
 
     // ----------------------------------------------------------

@@ -1,4 +1,4 @@
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -7,6 +7,7 @@ import 'screens/login_screen.dart';
 import 'services/settings_service.dart';
 import 'services/language_service.dart';
 import 'services/fcm_service.dart';
+import 'package:onesignal_flutter/onesignal_flutter.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,7 +17,15 @@ Future<void> main() async {
   );
 
   await FcmService.initialize();
-  
+
+  if (!kIsWeb) {
+    OneSignal.initialize(
+      'bcdc90d6-30fe-4d64-a757-1ac53bb90c0f',
+    );
+
+    await OneSignal.Notifications.requestPermission(true);
+  }
+
   runApp(const EWalletApp());
 }
 

@@ -51,6 +51,7 @@ dependencies:
   web: ^1.1.1
   firebase_messaging: ^16.7.0
   flutter_local_notifications: ^20.1.0
+  onesignal_flutter: ^5.7.0
 
 dev_dependencies:
   flutter_test:
