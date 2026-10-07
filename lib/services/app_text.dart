@@ -2395,6 +2395,246 @@ class AppText {
   'Chinese': '无法更新电子邮件地址。',
 },
 
+'set_transfer_pin': {
+  'English': 'Set Transfer PIN',
+  'Khmer': 'កំណត់ PIN ផ្ទេរប្រាក់',
+  'Chinese': '设置转账 PIN',
+},
+
+'create_transfer_pin': {
+  'English': 'Create Transfer PIN',
+  'Khmer': 'បង្កើត PIN ផ្ទេរប្រាក់',
+  'Chinese': '创建转账 PIN',
+},
+
+'create_transfer_pin_description': {
+  'English': 'Create a 6-digit PIN that will be required when you transfer money.',
+  'Khmer': 'បង្កើត PIN 6 ខ្ទង់ ដែលត្រូវប្រើនៅពេលអ្នកផ្ទេរប្រាក់។',
+  'Chinese': '创建一个 6 位数 PIN，转账时需要使用此 PIN。',
+},
+
+'transfer_pin': {
+  'English': 'Transfer PIN',
+  'Khmer': 'PIN ផ្ទេរប្រាក់',
+  'Chinese': '转账 PIN',
+},
+
+'confirm_transfer_pin': {
+  'English': 'Confirm Transfer PIN',
+  'Khmer': 'បញ្ជាក់ PIN ផ្ទេរប្រាក់',
+  'Chinese': '确认转账 PIN',
+},
+
+'continue_to_dashboard': {
+  'English': 'Continue to Dashboard',
+  'Khmer': 'បន្តទៅផ្ទាំងគ្រប់គ្រង',
+  'Chinese': '继续进入控制面板',
+},
+
+'transfer_pin_6_digits': {
+  'English': 'Transfer PIN must contain 6 digits.',
+  'Khmer': 'PIN ផ្ទេរប្រាក់ត្រូវមាន 6 ខ្ទង់។',
+  'Chinese': '转账 PIN 必须包含 6 位数字。',
+},
+
+'confirm_6_digit_pin': {
+  'English': 'Please confirm your 6-digit PIN.',
+  'Khmer': 'សូមបញ្ជាក់ PIN 6 ខ្ទង់របស់អ្នក។',
+  'Chinese': '请确认您的 6 位数 PIN。',
+},
+
+'pins_do_not_match': {
+  'English': 'PINs do not match.',
+  'Khmer': 'PIN មិនត្រូវគ្នាទេ។',
+  'Chinese': 'PIN 不匹配。',
+},
+
+'unable_save_transfer_pin': {
+  'English': 'Unable to save Transfer PIN. Please try again.',
+  'Khmer': 'មិនអាចរក្សាទុក PIN ផ្ទេរប្រាក់បានទេ។ សូមព្យាយាមម្តងទៀត។',
+  'Chinese': '无法保存转账 PIN。请再试一次。',
+},
+
+'user_profile_not_found': {
+  'English': 'User profile not found. Please try again.',
+  'Khmer': 'រកមិនឃើញប្រវត្តិរូបអ្នកប្រើប្រាស់ទេ។ សូមព្យាយាមម្តងទៀត។',
+  'Chinese': '未找到用户资料。请再试一次。',
+},
+
+'unable_complete_registration': {
+  'English': 'Unable to complete registration. Please try again.',
+  'Khmer': 'មិនអាចបញ្ចប់ការចុះឈ្មោះបានទេ។ សូមព្យាយាមម្តងទៀត។',
+  'Chinese': '无法完成注册。请再试一次。',
+},
+
+'transfer_pin_required': {
+  'English': 'Transfer PIN Required',
+  'Khmer': 'ត្រូវការ PIN ផ្ទេរប្រាក់',
+  'Chinese': '需要转账 PIN',
+},
+
+'create_transfer_pin_required_message': {
+  'English': 'You need to create a 6-digit Transfer PIN before you can send money.',
+  'Khmer': 'អ្នកត្រូវបង្កើត PIN ផ្ទេរប្រាក់ 6 ខ្ទង់ មុនពេលអ្នកអាចផ្ទេរប្រាក់បាន។',
+  'Chinese': '您需要创建一个 6 位数转账 PIN 才能转账。',
+},
+
+'enter_all_6_digits': {
+  'English': 'Please enter all 6 digits.',
+  'Khmer': 'សូមបញ្ចូលលេខទាំង 6 ខ្ទង់។',
+  'Chinese': '请输入完整的 6 位数字。',
+},
+
+'incorrect_transfer_pin': {
+  'English': 'Incorrect Transfer PIN.',
+  'Khmer': 'PIN ផ្ទេរប្រាក់មិនត្រឹមត្រូវទេ។',
+  'Chinese': '转账 PIN 不正确。',
+},
+
+'enter_transfer_pin': {
+  'English': 'Enter Transfer PIN',
+  'Khmer': 'បញ្ចូល PIN ផ្ទេរប្រាក់',
+  'Chinese': '输入转账 PIN',
+},
+
+'enter_transfer_pin_description': {
+  'English': 'Enter your 6-digit PIN to confirm this transfer.',
+  'Khmer': 'បញ្ចូល PIN 6 ខ្ទង់របស់អ្នក ដើម្បីបញ្ជាក់ការផ្ទេរប្រាក់នេះ។',
+  'Chinese': '请输入您的 6 位数 PIN 以确认此次转账。',
+},
+
+'verify_pin': {
+  'English': 'Verify PIN',
+  'Khmer': 'ផ្ទៀងផ្ទាត់ PIN',
+  'Chinese': '验证 PIN',
+},
+
+'change_transfer_pin': {
+  'English': 'Change Transfer PIN',
+  'Khmer': 'ប្តូរ PIN ផ្ទេរប្រាក់',
+  'Chinese': '更改转账 PIN',
+},
+
+'change_transfer_pin_description': {
+  'English': 'Change your 6-digit PIN used to confirm money transfers.',
+  'Khmer': 'ប្តូរ PIN 6 ខ្ទង់ដែលប្រើសម្រាប់បញ្ជាក់ការផ្ទេរប្រាក់។',
+  'Chinese': '更改用于确认转账的 6 位数 PIN。',
+},
+
+'current_transfer_pin': {
+  'English': 'Current Transfer PIN',
+  'Khmer': 'PIN ផ្ទេរប្រាក់បច្ចុប្បន្ន',
+  'Chinese': '当前转账 PIN',
+},
+
+'new_transfer_pin': {
+  'English': 'New Transfer PIN',
+  'Khmer': 'PIN ផ្ទេរប្រាក់ថ្មី',
+  'Chinese': '新的转账 PIN',
+},
+
+'confirm_new_transfer_pin': {
+  'English': 'Confirm New Transfer PIN',
+  'Khmer': 'បញ្ជាក់ PIN ផ្ទេរប្រាក់ថ្មី',
+  'Chinese': '确认新的转账 PIN',
+},
+
+'save_new_pin': {
+  'English': 'Save New PIN',
+  'Khmer': 'រក្សាទុក PIN ថ្មី',
+  'Chinese': '保存新 PIN',
+},
+
+'current_transfer_pin_6_digits': {
+  'English': 'Current Transfer PIN must contain 6 digits.',
+  'Khmer': 'PIN ផ្ទេរប្រាក់បច្ចុប្បន្នត្រូវមាន 6 ខ្ទង់។',
+  'Chinese': '当前转账 PIN 必须包含 6 位数字。',
+},
+
+'new_transfer_pin_6_digits': {
+  'English': 'New Transfer PIN must contain 6 digits.',
+  'Khmer': 'PIN ផ្ទេរប្រាក់ថ្មីត្រូវមាន 6 ខ្ទង់។',
+  'Chinese': '新的转账 PIN 必须包含 6 位数字。',
+},
+
+'confirm_new_transfer_pin_6_digits': {
+  'English': 'Please confirm your new 6-digit PIN.',
+  'Khmer': 'សូមបញ្ជាក់ PIN ថ្មី 6 ខ្ទង់របស់អ្នក។',
+  'Chinese': '请确认您的新 6 位数 PIN。',
+},
+
+'new_transfer_pins_do_not_match': {
+  'English': 'New PINs do not match.',
+  'Khmer': 'PIN ថ្មីមិនត្រូវគ្នាទេ។',
+  'Chinese': '新的 PIN 不匹配。',
+},
+
+'new_pin_same_as_old': {
+  'English': 'New PIN must be different from your current PIN.',
+  'Khmer': 'PIN ថ្មីត្រូវតែខុសពី PIN បច្ចុប្បន្ន។',
+  'Chinese': '新 PIN 必须与当前 PIN 不同。',
+},
+
+'incorrect_current_transfer_pin': {
+  'English': 'Current Transfer PIN is incorrect.',
+  'Khmer': 'PIN ផ្ទេរប្រាក់បច្ចុប្បន្នមិនត្រឹមត្រូវទេ។',
+  'Chinese': '当前转账 PIN 不正确。',
+},
+
+'unable_to_change_transfer_pin': {
+  'English': 'Unable to change Transfer PIN. Please try again.',
+  'Khmer': 'មិនអាចប្តូរ PIN ផ្ទេរប្រាក់បានទេ។ សូមព្យាយាមម្តងទៀត។',
+  'Chinese': '无法更改转账 PIN。请再试一次。',
+},
+
+'transfer_pin_changed_successfully': {
+  'English': 'Transfer PIN changed successfully.',
+  'Khmer': 'បានប្តូរ PIN ផ្ទេរប្រាក់ដោយជោគជ័យ។',
+  'Chinese': '转账 PIN 修改成功。',
+},
+
+'user_not_found': {
+  'English': 'User not found.',
+  'Khmer': 'រកមិនឃើញអ្នកប្រើប្រាស់ទេ។',
+  'Chinese': '未找到用户。',
+},
+
+'forgot_transfer_pin': {
+  'English': 'Forgot Transfer PIN?',
+  'Khmer': 'ភ្លេច PIN ផ្ទេរប្រាក់?',
+  'Chinese': '忘记转账 PIN？',
+},
+
+'reset_transfer_pin': {
+  'English': 'Reset Transfer PIN',
+  'Khmer': 'កំណត់ PIN ផ្ទេរប្រាក់ឡើងវិញ',
+  'Chinese': '重置转账 PIN',
+},
+
+'reset_transfer_pin_description': {
+  'English':
+      'Create a new 6-digit PIN after verifying your email.',
+  'Khmer':
+      'បង្កើត PIN ថ្មី 6 ខ្ទង់ បន្ទាប់ពីផ្ទៀងផ្ទាត់អ៊ីមែលរបស់អ្នក។',
+  'Chinese':
+      '验证您的电子邮件后，创建新的 6 位数 PIN。',
+},
+
+'unable_to_send_pin_reset_code': {
+  'English':
+      'Unable to send the PIN reset code. Please try again.',
+  'Khmer':
+      'មិនអាចផ្ញើលេខកូដកំណត់ PIN ឡើងវិញបានទេ។ សូមព្យាយាមម្តងទៀត។',
+  'Chinese':
+      '无法发送 PIN 重置验证码。请再试一次。',
+},
+
+'transfer_pin_reset_successfully': {
+  'English': 'Transfer PIN reset successfully.',
+  'Khmer': 'បានកំណត់ PIN ផ្ទេរប្រាក់ឡើងវិញដោយជោគជ័យ។',
+  'Chinese': '转账 PIN 重置成功。',
+},
+
 
     };
 

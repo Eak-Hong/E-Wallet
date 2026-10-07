@@ -7,15 +7,21 @@ import 'login_screen.dart';
 import 'dashboard_screen.dart';
 import '../services/email_otp_service.dart';
 import '../services/app_text.dart';
+import 'set_transfer_pin_screen.dart';
+import 'reset_transfer_pin_screen.dart';
 
 class EmailOtpScreen extends StatefulWidget {
   final String email;
   final String userId;
+  final bool isRegistration;
+  final bool isPinReset;
 
   const EmailOtpScreen({
     super.key,
     required this.email,
     required this.userId,
+    required this.isRegistration,
+    this.isPinReset = false,
   });
 
   @override
@@ -283,14 +289,32 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
 
       if (!mounted) return;
 
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(
-          builder: (context) =>
-              const DashboardScreen(),
-        ),
-        (route) => false,
-      );
+          if (widget.isRegistration) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => SetTransferPinScreen(
+              userId: widget.userId,
+            ),
+          ),
+        );
+      } else if (widget.isPinReset) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => ResetTransferPinScreen(
+              userId: widget.userId,
+            ),
+          ),
+        );
+      } else {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const DashboardScreen(),
+          ),
+        );
+      }
     } catch (e) {
       debugPrint('================================');
       debugPrint('OTP VERIFICATION ERROR');

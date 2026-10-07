@@ -1,19 +1,17 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'scan_qr_screen.dart';
+import 'dart:async';
 
-import '../services/account_service.dart';
 import '../services/wallet_service.dart';
 import '../services/transaction_service.dart';
 import '../services/user_service.dart';
 import '../services/notification_service.dart';
 import '../services/app_notification.dart';
-import '../services/settings_service.dart';
 import '../services/language_service.dart';
 import '../services/app_text.dart';
+import '../services/transfer_pin_service.dart';
+
+import 'set_transfer_pin_screen.dart';
 
 class SendMoneyScreen extends StatefulWidget {
   final String? initialRecipientId;
@@ -41,14 +39,17 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
   String? recipientAccountNumber;
 
   bool _isProcessing = false;
+  bool _isFindingAccount = false;
+
+  Timer? _accountSearchTimer;
+
   double _balance = 0.0;
 
   // ============================================================
   // CONTROLLERS
   // ============================================================
 
-  final TextEditingController amountController =
-      TextEditingController();
+  final TextEditingController amountController = TextEditingController();
 
   final TextEditingController accountNumberController =
       TextEditingController();
@@ -58,24 +59,17 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
   // ============================================================
 
   TextStyle get appFont {
-    final language =
-        LanguageService.languageNotifier.value;
+    final language = LanguageService.languageNotifier.value;
 
     switch (language) {
       case 'Khmer':
-        return const TextStyle(
-          fontFamily: 'NotoSansKhmer',
-        );
+        return const TextStyle(fontFamily: 'NotoSansKhmer');
 
       case 'Chinese':
-        return const TextStyle(
-          fontFamily: 'NotoSansSC',
-        );
+        return const TextStyle(fontFamily: 'NotoSansSC');
 
       default:
-        return const TextStyle(
-          fontFamily: 'NotoSans',
-        );
+        return const TextStyle(fontFamily: 'NotoSans');
     }
   }
 
@@ -89,15 +83,20 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
 
     recipientId = widget.initialRecipientId;
     recipientName = widget.initialRecipientName;
-    recipientAccountNumber =
-        widget.initialAccountNumber;
+    recipientAccountNumber = widget.initialAccountNumber;
+
+    // If a recipient/account number was passed from another screen,
+    // show it in the account number field.
+    if (widget.initialAccountNumber != null &&
+        widget.initialAccountNumber!.trim().isNotEmpty) {
+      accountNumberController.text = widget.initialAccountNumber!.trim();
+    }
 
     _loadBalance();
   }
 
   Future<void> _loadBalance() async {
-    final double balance =
-        await WalletService.getBalance(
+    final double balance = await WalletService.getBalance(
       UserService.currentUserId,
     );
 
@@ -116,8 +115,11 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
 
   @override
   void dispose() {
+    _accountSearchTimer?.cancel();
+
     amountController.dispose();
     accountNumberController.dispose();
+
     super.dispose();
   }
 
@@ -126,8 +128,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
   // ============================================================
 
   Color get backgroundColor {
-    return Theme.of(context).brightness ==
-            Brightness.dark
+    return Theme.of(context).brightness == Brightness.dark
         ? const Color(0xFF0F172A)
         : const Color(0xFFF5F7FB);
   }
@@ -153,9 +154,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
   }
 
   Color get secondaryTextColor {
-    return Theme.of(context)
-        .colorScheme
-        .onSurfaceVariant;
+    return Theme.of(context).colorScheme.onSurfaceVariant;
   }
 
   // ============================================================
@@ -188,251 +187,167 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
   // SELECT RECIPIENT
   // ============================================================
 
-  void _selectRecipient(
-    Map<String, String> account,
-  ) {
+  void _selectRecipient(Map<String, String> account) {
     final String? userId = account['userId'];
 
     if (userId == null || userId.trim().isEmpty) {
-      _showMessage(
-        AppText.get('invalid_recipient'),
-      );
+      _showMessage(AppText.get('invalid_recipient'));
       return;
     }
 
     if (userId == UserService.currentUserId) {
-      _showMessage(
-        AppText.get('cannot_send_self'),
-      );
+      _showMessage(AppText.get('cannot_send_self'));
       return;
     }
 
     setState(() {
       recipientId = userId;
       recipientName = account['name'];
-      recipientAccountNumber =
-          account['accountNumber'];
+      recipientAccountNumber = account['accountNumber'];
     });
 
     final String name =
-        account['name'] ??
-            AppText.get('unknown');
+        account['name'] ?? AppText.get('unknown');
 
     _showMessage(
-      AppText.get('recipient_selected')
-          .replaceAll('{name}', name),
+      AppText.get('recipient_selected').replaceAll(
+        '{name}',
+        name,
+      ),
     );
   }
 
   // ============================================================
-  // SCAN QR
+  // ACCOUNT NUMBER CHANGED
   // ============================================================
 
-  Future<void> _scanQrCode() async {
-    final String? qrData =
-        await Navigator.push<String>(
-      context,
-      MaterialPageRoute(
-        builder: (context) =>
-            const ScanQrScreen(),
-      ),
+  void _onAccountNumberChanged(String value) {
+    _accountSearchTimer?.cancel();
+
+    final String accountNumber = value.trim();
+
+    // Clear the currently selected recipient when the
+    // account number is changed.
+    if (recipientId != null ||
+        recipientName != null ||
+        recipientAccountNumber != null) {
+      setState(() {
+        recipientId = null;
+        recipientName = null;
+        recipientAccountNumber = null;
+      });
+    }
+
+    if (accountNumber.isEmpty) {
+      return;
+    }
+
+    // Wait until the user stops typing before searching Firestore.
+    _accountSearchTimer = Timer(
+      const Duration(milliseconds: 500),
+      () {
+        _findAccountAutomatically(accountNumber);
+      },
     );
+  }
+
+  // ============================================================
+  // AUTO FIND ACCOUNT
+  // ============================================================
+
+  Future<void> _findAccountAutomatically(
+    String accountNumber,
+  ) async {
+    if (_isProcessing || _isFindingAccount) {
+      return;
+    }
+
+    final int? accountNumberInt =
+        int.tryParse(accountNumber);
+
+    if (accountNumberInt == null) {
+      return;
+    }
 
     if (!mounted) {
       return;
     }
 
-    if (qrData == null ||
-        qrData.trim().isEmpty) {
-      return;
-    }
+    setState(() {
+      _isFindingAccount = true;
+    });
 
-    await _processQrResult(qrData);
-  }
-
-  // ============================================================
-  // PROCESS QR
-  // ============================================================
-
-  Future<void> _processQrResult(
-    String qrData,
-  ) async {
     try {
-      final dynamic decoded =
-          jsonDecode(qrData);
-
-      if (decoded is! Map<String, dynamic>) {
-        _showMessage(
-          AppText.get('invalid_qr'),
-        );
-        return;
-      }
-
-      final String? type =
-          decoded['type']?.toString();
-
-      if (type != 'ewallet') {
-        _showMessage(
-          AppText.get('invalid_ewallet_qr'),
-        );
-        return;
-      }
-
-      final String? userId =
-          decoded['userId']?.toString();
-
-      if (userId == null ||
-          userId.trim().isEmpty) {
-        _showMessage(
-          AppText.get('invalid_ewallet_qr'),
-        );
-        return;
-      }
-
-      // ----------------------------------------------------------
-      // FIND RECIPIENT FROM FIREBASE
-      // ----------------------------------------------------------
-
-      final Map<String, String>? registeredAccount =
-          await AccountService.findAccountByUserId(
-        userId,
-      );
+      final QuerySnapshot<Map<String, dynamic>> result =
+          await FirebaseFirestore.instance
+              .collection('users')
+              .where(
+                'accountNumber',
+                isEqualTo: accountNumberInt,
+              )
+              .limit(1)
+              .get();
 
       if (!mounted) {
         return;
       }
 
-      if (registeredAccount == null) {
-        _showMessage(
-          AppText.get(
-            'client_not_registered',
-          ),
-        );
+      // Make sure the user has not changed the account
+      // number while Firestore was searching.
+      if (accountNumberController.text.trim() !=
+          accountNumber) {
         return;
       }
 
-      // ----------------------------------------------------------
-      // PREVENT SENDING TO SELF
-      // ----------------------------------------------------------
+      if (result.docs.isEmpty) {
+        return;
+      }
 
+      final DocumentSnapshot<Map<String, dynamic>> userDoc =
+          result.docs.first;
+
+      final Map<String, dynamic> data =
+          userDoc.data() ?? {};
+
+      final String userId = userDoc.id;
+
+      // Prevent sending money to yourself.
       if (userId == UserService.currentUserId) {
+        setState(() {
+          recipientId = null;
+          recipientName = null;
+          recipientAccountNumber = null;
+        });
+
         _showMessage(
           AppText.get('cannot_send_self'),
         );
+
         return;
       }
 
-      // ----------------------------------------------------------
-      // SELECT RECIPIENT
-      // ----------------------------------------------------------
+      final Map<String, String> account = {
+        'userId': userId,
+        'name': data['fullName']?.toString() ?? '',
+        'email': data['email']?.toString() ?? '',
+        'phone': data['phone']?.toString() ?? '',
+        'accountNumber':
+            data['accountNumber']?.toString() ?? '',
+      };
 
-      _selectRecipient(
-        registeredAccount,
+      _selectRecipient(account);
+    } catch (e) {
+      debugPrint(
+        'AUTO FIND ACCOUNT ERROR: $e',
       );
-    } catch (_) {
-      if (!mounted) {
-        return;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isFindingAccount = false;
+        });
       }
-
-      _showMessage(
-        AppText.get('invalid_qr'),
-      );
     }
   }
-
-  // ============================================================
-  // FIND ACCOUNT
-  // ============================================================
-
-Future<void> _findAccount() async {
-  final String accountNumber =
-      accountNumberController.text.trim();
-
-  if (accountNumber.isEmpty) {
-    _showMessage(
-      AppText.get(
-        'enter_account_number',
-      ),
-    );
-    return;
-  }
-
-  if (_isProcessing) {
-    return;
-  }
-
-  // Convert the entered account number from String
-  // to integer because Firestore stores accountNumber as Int64.
-  final int? accountNumberInt =
-      int.tryParse(accountNumber);
-
-  if (accountNumberInt == null) {
-    _showMessage(
-      AppText.get('account_not_found'),
-    );
-    return;
-  }
-
-  try {
-    final QuerySnapshot<Map<String, dynamic>> result =
-        await FirebaseFirestore.instance
-            .collection('users')
-            .where(
-              'accountNumber',
-              isEqualTo: accountNumberInt,
-            )
-            .limit(1)
-            .get();
-
-    if (!mounted) {
-      return;
-    }
-
-    if (result.docs.isEmpty) {
-      _showMessage(
-        AppText.get('account_not_found'),
-      );
-      return;
-    }
-
-    final DocumentSnapshot<Map<String, dynamic>> userDoc =
-        result.docs.first;
-
-    final Map<String, dynamic> data =
-        userDoc.data() ?? {};
-
-    final String userId = userDoc.id;
-
-    if (userId == UserService.currentUserId) {
-      _showMessage(
-        AppText.get('cannot_send_self'),
-      );
-      return;
-    }
-
-    final Map<String, String> account = {
-      'userId': userId,
-      'name': data['fullName']?.toString() ?? '',
-      'email': data['email']?.toString() ?? '',
-      'phone': data['phone']?.toString() ?? '',
-      'accountNumber':
-          data['accountNumber']?.toString() ?? '',
-    };
-
-    _selectRecipient(account);
-  } catch (e) {
-    if (!mounted) {
-      return;
-    }
-
-    _showMessage(
-      AppText.get('account_not_found'),
-    );
-  }
-}
-
-
-
 
   // ============================================================
   // CLEAR RECIPIENT
@@ -448,6 +363,135 @@ Future<void> _findAccount() async {
       recipientName = null;
       recipientAccountNumber = null;
     });
+  }
+
+  // ============================================================
+  // CHECK TRANSFER PIN
+  // ============================================================
+
+  Future<bool> _ensureTransferPin() async {
+    final String userId =
+        UserService.currentUserId;
+
+    final bool hasPin =
+        await TransferPinService.hasTransferPin(
+      userId,
+    );
+
+    if (!mounted) {
+      return false;
+    }
+
+    if (hasPin) {
+      return true;
+    }
+
+    // ----------------------------------------------------------
+    // OLD USER WITHOUT TRANSFER PIN
+    // ----------------------------------------------------------
+
+    final bool? shouldSetPin =
+        await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: primaryColor.withValues(
+                    alpha: 0.12,
+                  ),
+                  borderRadius:
+                      BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  Icons.lock_outline_rounded,
+                  color: primaryColor,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  AppText.get(
+                    'transfer_pin_required',
+                  ),
+                  style: appFont.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            AppText.get(
+              'create_transfer_pin_required_message',
+            ),
+            style: appFont.copyWith(
+              color: secondaryTextColor,
+              height: 1.5,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext)
+                    .pop(false);
+              },
+              child: Text(
+                AppText.get('cancel'),
+                style: appFont,
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(dialogContext)
+                    .pop(true);
+              },
+              child: Text(
+                AppText.get(
+                  'set_transfer_pin',
+                ),
+                style: appFont.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (!mounted || shouldSetPin != true) {
+      return false;
+    }
+
+    // ----------------------------------------------------------
+    // OPEN SET PIN SCREEN
+    // ----------------------------------------------------------
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            SetTransferPinScreen(
+          userId: userId,
+        ),
+      ),
+    );
+
+    if (!mounted) {
+      return false;
+    }
+
+    // User needs to try the transfer again after
+    // creating the PIN.
+    return false;
   }
 
   // ============================================================
@@ -518,11 +562,12 @@ Future<void> _findAccount() async {
 
     if (amount > currentBalance) {
       _showMessage(
-        AppText.get('insufficient_balance')
-            .replaceAll(
-              '{amount}',
-              '\$${currentBalance.toStringAsFixed(2)}',
-            ),
+        AppText.get(
+          'insufficient_balance',
+        ).replaceAll(
+          '{amount}',
+          '\$${currentBalance.toStringAsFixed(2)}',
+        ),
       );
       return;
     }
@@ -541,11 +586,12 @@ Future<void> _findAccount() async {
 
     if (amount > remainingDailyLimit) {
       _showMessage(
-        AppText.get('daily_send_limit')
-            .replaceAll(
-              '{amount}',
-              '\$${remainingDailyLimit.toStringAsFixed(2)}',
-            ),
+        AppText.get(
+          'daily_send_limit',
+        ).replaceAll(
+          '{amount}',
+          '\$${remainingDailyLimit.toStringAsFixed(2)}',
+        ),
       );
       return;
     }
@@ -560,6 +606,24 @@ Future<void> _findAccount() async {
     setState(() {
       _isProcessing = true;
     });
+
+    // ----------------------------------------------------------
+    // TRANSFER PIN CHECK
+    // ----------------------------------------------------------
+
+    final bool pinAvailable =
+        await _ensureTransferPin();
+
+    if (!mounted) {
+      return;
+    }
+
+    if (!pinAvailable) {
+      setState(() {
+        _isProcessing = false;
+      });
+      return;
+    }
 
     // ----------------------------------------------------------
     // CONFIRM TRANSFER
@@ -584,29 +648,21 @@ Future<void> _findAccount() async {
     }
 
     // ----------------------------------------------------------
-    // TRANSFER VERIFICATION
+    // TRANSFER PIN VERIFICATION
     // ----------------------------------------------------------
 
-    final bool verificationEnabled =
-        SettingsService
-            .isTransferVerificationEnabled(
-      UserService.currentUserId,
-    );
+    final bool pinVerified =
+        await _showTransferPinDialog();
 
-    if (verificationEnabled) {
-      final bool passwordVerified =
-          await _showPasswordDialog();
+    if (!mounted) {
+      return;
+    }
 
-      if (!mounted) {
-        return;
-      }
-
-      if (!passwordVerified) {
-        setState(() {
-          _isProcessing = false;
-        });
-        return;
-      }
+    if (!pinVerified) {
+      setState(() {
+        _isProcessing = false;
+      });
+      return;
     }
 
     // ----------------------------------------------------------
@@ -642,6 +698,601 @@ Future<void> _findAccount() async {
   }
 
   // ============================================================
+  // TRANSFER PIN DIALOG
+  // ============================================================
+
+  Future<bool> _showTransferPinDialog() async {
+    final TextEditingController pinController =
+        TextEditingController();
+
+    bool isVerifying = false;
+
+    final bool? result =
+        await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (
+            context,
+            setDialogState,
+          ) {
+            // ====================================================
+            // ADD DIGIT
+            // ====================================================
+
+            void addDigit(String digit) {
+              if (isVerifying) {
+                return;
+              }
+
+              if (pinController.text.length >= 6) {
+                return;
+              }
+
+              setDialogState(() {
+                pinController.text += digit;
+              });
+            }
+
+            // ====================================================
+            // DELETE DIGIT
+            // ====================================================
+
+            void deleteDigit() {
+              if (isVerifying) {
+                return;
+              }
+
+              if (pinController.text.isEmpty) {
+                return;
+              }
+
+              setDialogState(() {
+                pinController.text =
+                    pinController.text.substring(
+                  0,
+                  pinController.text.length - 1,
+                );
+              });
+            }
+
+            // ====================================================
+            // VERIFY PIN
+            // ====================================================
+
+            Future<void> verifyPin() async {
+              if (isVerifying) {
+                return;
+              }
+
+              final String pin =
+                  pinController.text.trim();
+
+              if (pin.length != 6) {
+                ScaffoldMessenger.of(
+                  dialogContext,
+                ).hideCurrentSnackBar();
+
+                ScaffoldMessenger.of(
+                  dialogContext,
+                ).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      AppText.get(
+                        'enter_all_6_digits',
+                      ),
+                      style: appFont,
+                    ),
+                    behavior:
+                        SnackBarBehavior.floating,
+                  ),
+                );
+
+                return;
+              }
+
+              setDialogState(() {
+                isVerifying = true;
+              });
+
+              final bool valid =
+                  await TransferPinService
+                      .verifyTransferPin(
+                userId:
+                    UserService.currentUserId,
+                pin: pin,
+              );
+
+              if (!dialogContext.mounted) {
+                return;
+              }
+
+              if (!valid) {
+                setDialogState(() {
+                  isVerifying = false;
+                  pinController.clear();
+                });
+
+                ScaffoldMessenger.of(
+                  dialogContext,
+                ).hideCurrentSnackBar();
+
+                ScaffoldMessenger.of(
+                  dialogContext,
+                ).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      AppText.get(
+                        'incorrect_transfer_pin',
+                      ),
+                      style: appFont,
+                    ),
+                    behavior:
+                        SnackBarBehavior.floating,
+                  ),
+                );
+
+                return;
+              }
+
+              Navigator.of(
+                dialogContext,
+              ).pop(true);
+            }
+
+            // ====================================================
+            // PIN CIRCLES
+            // ====================================================
+
+            Widget buildPinCircles() {
+              final int pinLength =
+                  pinController.text.length;
+
+              return Row(
+                mainAxisAlignment:
+                    MainAxisAlignment.center,
+                children: List.generate(
+                  6,
+                  (index) {
+                    final bool filled =
+                        index < pinLength;
+
+                    return AnimatedContainer(
+                      duration:
+                          const Duration(
+                        milliseconds: 160,
+                      ),
+                      curve: Curves.easeOut,
+                      width: 18,
+                      height: 18,
+                      margin:
+                          const EdgeInsets.symmetric(
+                        horizontal: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: filled
+                            ? primaryColor
+                            : Colors.white,
+                        border: Border.all(
+                          color: filled
+                              ? primaryColor
+                              : Colors.grey
+                                  .withValues(
+                                  alpha: 0.45,
+                                ),
+                          width: 1.5,
+                        ),
+                        boxShadow: filled
+                            ? [
+                                BoxShadow(
+                                  color:
+                                      primaryColor
+                                          .withValues(
+                                    alpha: 0.25,
+                                  ),
+                                  blurRadius: 8,
+                                  spreadRadius: 1,
+                                ),
+                              ]
+                            : null,
+                      ),
+                    );
+                  },
+                ),
+              );
+            }
+
+            // ====================================================
+            // NUMBER BUTTON
+            // ====================================================
+
+            Widget numberButton(
+              String number,
+            ) {
+              return SizedBox(
+                width: 72,
+                height: 58,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius:
+                        BorderRadius.circular(
+                      18,
+                    ),
+                    onTap: isVerifying
+                        ? null
+                        : () {
+                            addDigit(number);
+                          },
+                    child: Center(
+                      child: Text(
+                        number,
+                        style:
+                            appFont.copyWith(
+                          fontSize: 24,
+                          fontWeight:
+                              FontWeight.w600,
+                          color: textColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            // ====================================================
+            // DELETE BUTTON
+            // ====================================================
+
+            Widget deleteButton() {
+              return SizedBox(
+                width: 72,
+                height: 58,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius:
+                        BorderRadius.circular(
+                      18,
+                    ),
+                    onTap: isVerifying
+                        ? null
+                        : deleteDigit,
+                    child: Center(
+                      child: Icon(
+                        Icons
+                            .backspace_outlined,
+                        size: 24,
+                        color: pinController
+                                .text.isEmpty
+                            ? secondaryTextColor
+                                .withValues(
+                                alpha: 0.35,
+                              )
+                            : textColor,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return Dialog(
+              backgroundColor:
+                  Colors.transparent,
+              insetPadding:
+                  const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 24,
+              ),
+              child: Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.fromLTRB(
+                  24,
+                  28,
+                  24,
+                  24,
+                ),
+                decoration: BoxDecoration(
+                  color: cardColor,
+                  borderRadius:
+                      BorderRadius.circular(30),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black
+                          .withValues(
+                        alpha: 0.18,
+                      ),
+                      blurRadius: 30,
+                      offset:
+                          const Offset(0, 12),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize:
+                      MainAxisSize.min,
+                  children: [
+                    // ==================================================
+                    // ICON
+                    // ==================================================
+
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration:
+                          BoxDecoration(
+                        color: primaryColor
+                            .withValues(
+                          alpha: 0.10,
+                        ),
+                        shape:
+                            BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons
+                            .lock_outline_rounded,
+                        size: 32,
+                        color:
+                            primaryColor,
+                      ),
+                    ),
+
+                    const SizedBox(
+                      height: 18,
+                    ),
+
+                    // ==================================================
+                    // TITLE
+                    // ==================================================
+
+                    Text(
+                      AppText.get(
+                        'enter_transfer_pin',
+                      ),
+                      textAlign:
+                          TextAlign.center,
+                      style:
+                          appFont.copyWith(
+                        fontSize: 22,
+                        fontWeight:
+                            FontWeight.bold,
+                        color:
+                            textColor,
+                      ),
+                    ),
+
+                    const SizedBox(
+                      height: 7,
+                    ),
+
+                    Text(
+                      AppText.get(
+                        'enter_transfer_pin_description',
+                      ),
+                      textAlign:
+                          TextAlign.center,
+                      style:
+                          appFont.copyWith(
+                        fontSize: 13,
+                        color:
+                            secondaryTextColor,
+                        height: 1.4,
+                      ),
+                    ),
+
+                    const SizedBox(
+                      height: 28,
+                    ),
+
+                    // ==================================================
+                    // PIN CIRCLES
+                    // ==================================================
+
+                    buildPinCircles(),
+
+                    const SizedBox(
+                      height: 28,
+                    ),
+
+                    // ==================================================
+                    // NUMBER PAD
+                    // ==================================================
+
+                    Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment:
+                              MainAxisAlignment
+                                  .spaceEvenly,
+                          children: [
+                            numberButton('1'),
+                            numberButton('2'),
+                            numberButton('3'),
+                          ],
+                        ),
+
+                        const SizedBox(
+                          height: 6,
+                        ),
+
+                        Row(
+                          mainAxisAlignment:
+                              MainAxisAlignment
+                                  .spaceEvenly,
+                          children: [
+                            numberButton('4'),
+                            numberButton('5'),
+                            numberButton('6'),
+                          ],
+                        ),
+
+                        const SizedBox(
+                          height: 6,
+                        ),
+
+                        Row(
+                          mainAxisAlignment:
+                              MainAxisAlignment
+                                  .spaceEvenly,
+                          children: [
+                            numberButton('7'),
+                            numberButton('8'),
+                            numberButton('9'),
+                          ],
+                        ),
+
+                        const SizedBox(
+                          height: 6,
+                        ),
+
+                        Row(
+                          mainAxisAlignment:
+                              MainAxisAlignment
+                                  .spaceEvenly,
+                          children: [
+                            const SizedBox(
+                              width: 72,
+                              height: 58,
+                            ),
+                            numberButton('0'),
+                            deleteButton(),
+                          ],
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(
+                      height: 24,
+                    ),
+
+                    // ==================================================
+                    // BUTTONS
+                    // ==================================================
+
+                    Row(
+                      children: [
+                        Expanded(
+                          child:
+                              OutlinedButton(
+                            onPressed:
+                                isVerifying
+                                    ? null
+                                    : () {
+                                        Navigator.of(
+                                          dialogContext,
+                                        ).pop(
+                                          false,
+                                        );
+                                      },
+                            style:
+                                OutlinedButton.styleFrom(
+                              minimumSize:
+                                  const Size(
+                                0,
+                                52,
+                              ),
+                              shape:
+                                  RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius
+                                        .circular(
+                                  16,
+                                ),
+                              ),
+                            ),
+                            child: Text(
+                              AppText.get(
+                                'cancel',
+                              ),
+                              style:
+                                  appFont.copyWith(
+                                fontWeight:
+                                    FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(
+                          width: 12,
+                        ),
+                        Expanded(
+                          child:
+                              ElevatedButton(
+                            onPressed:
+                                isVerifying ||
+                                        pinController
+                                                .text
+                                                .length !=
+                                            6
+                                    ? null
+                                    : verifyPin,
+                            style:
+                                ElevatedButton.styleFrom(
+                              minimumSize:
+                                  const Size(
+                                0,
+                                52,
+                              ),
+                              backgroundColor:
+                                  primaryColor,
+                              foregroundColor:
+                                  Colors.white,
+                              shape:
+                                  RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius
+                                        .circular(
+                                  16,
+                                ),
+                              ),
+                            ),
+                            child:
+                                isVerifying
+                                    ? const SizedBox(
+                                        width: 22,
+                                        height: 22,
+                                        child:
+                                            CircularProgressIndicator(
+                                          strokeWidth:
+                                              2.5,
+                                          color:
+                                              Colors.white,
+                                        ),
+                                      )
+                                    : Text(
+                                        AppText.get(
+                                          'verify_pin',
+                                        ),
+                                        style:
+                                            appFont.copyWith(
+                                          fontWeight:
+                                              FontWeight.bold,
+                                        ),
+                                      ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    pinController.dispose();
+
+    return result == true;
+  }
+
+  // ============================================================
   // CONFIRM TRANSFER DIALOG
   // ============================================================
 
@@ -668,9 +1319,10 @@ Future<void> _findAccount() async {
                     const EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color: theme
-                      .colorScheme
-                      .primary
-                      .withValues(alpha: 0.12),
+                      .colorScheme.primary
+                      .withValues(
+                    alpha: 0.12,
+                  ),
                   borderRadius:
                       BorderRadius.circular(14),
                 ),
@@ -687,7 +1339,8 @@ Future<void> _findAccount() async {
                     'confirm_transfer',
                   ),
                   style: appFont.copyWith(
-                    fontWeight: FontWeight.bold,
+                    fontWeight:
+                        FontWeight.bold,
                   ),
                 ),
               ),
@@ -715,22 +1368,28 @@ Future<void> _findAccount() async {
                       '${AppText.get('account')}: '
                       '${recipientAccountNumber ?? ''}',
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(
+                  height: 12,
+                ),
                 Container(
                   width: double.infinity,
                   padding:
                       const EdgeInsets.all(18),
                   decoration: BoxDecoration(
                     color: theme
-                        .colorScheme
-                        .primary
-                        .withValues(alpha: 0.08),
+                        .colorScheme.primary
+                        .withValues(
+                      alpha: 0.08,
+                    ),
                     borderRadius:
-                        BorderRadius.circular(18),
+                        BorderRadius.circular(
+                      18,
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                        CrossAxisAlignment
+                            .start,
                     children: [
                       Text(
                         AppText.get(
@@ -762,7 +1421,9 @@ Future<void> _findAccount() async {
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(
+                  height: 16,
+                ),
                 _balanceRow(
                   dialogContext,
                   AppText.get(
@@ -770,7 +1431,9 @@ Future<void> _findAccount() async {
                   ),
                   currentBalance,
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(
+                  height: 10,
+                ),
                 _balanceRow(
                   dialogContext,
                   AppText.get(
@@ -813,7 +1476,8 @@ Future<void> _findAccount() async {
               label: Text(
                 AppText.get('confirm'),
                 style: appFont.copyWith(
-                  fontWeight: FontWeight.bold,
+                  fontWeight:
+                      FontWeight.bold,
                 ),
               ),
             ),
@@ -834,16 +1498,20 @@ Future<void> _findAccount() async {
     required String value,
     String? subtitle,
   }) {
-    final theme = Theme.of(context);
+    final theme =
+        Theme.of(context);
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding:
+          const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: theme
             .colorScheme
             .surfaceContainerHighest
-            .withValues(alpha: 0.35),
+            .withValues(
+          alpha: 0.35,
+        ),
         borderRadius:
             BorderRadius.circular(16),
       ),
@@ -856,20 +1524,23 @@ Future<void> _findAccount() async {
                 const EdgeInsets.all(9),
             decoration: BoxDecoration(
               color: theme
-                  .colorScheme
-                  .secondary
-                  .withValues(alpha: 0.12),
+                  .colorScheme.secondary
+                  .withValues(
+                alpha: 0.12,
+              ),
               borderRadius:
                   BorderRadius.circular(12),
             ),
             child: Icon(
               icon,
               size: 20,
-              color:
-                  theme.colorScheme.secondary,
+              color: theme
+                  .colorScheme.secondary,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(
+            width: 12,
+          ),
           Expanded(
             child: Column(
               crossAxisAlignment:
@@ -877,23 +1548,29 @@ Future<void> _findAccount() async {
               children: [
                 Text(
                   title,
-                  style: appFont.copyWith(
+                  style:
+                      appFont.copyWith(
                     fontSize: 12,
                     color: theme
                         .colorScheme
                         .onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(
+                  height: 4,
+                ),
                 Text(
                   value,
-                  style: appFont.copyWith(
+                  style:
+                      appFont.copyWith(
                     fontWeight:
                         FontWeight.bold,
                   ),
                 ),
                 if (subtitle != null) ...[
-                  const SizedBox(height: 3),
+                  const SizedBox(
+                    height: 3,
+                  ),
                   Text(
                     subtitle,
                     style:
@@ -923,7 +1600,8 @@ Future<void> _findAccount() async {
     double amount, {
     bool bold = false,
   }) {
-    final theme = Theme.of(context);
+    final theme =
+        Theme.of(context);
 
     return Row(
       mainAxisAlignment:
@@ -931,7 +1609,8 @@ Future<void> _findAccount() async {
       children: [
         Text(
           title,
-          style: appFont.copyWith(
+          style:
+              appFont.copyWith(
             color: theme
                 .colorScheme
                 .onSurfaceVariant,
@@ -942,32 +1621,21 @@ Future<void> _findAccount() async {
         ),
         Text(
           '\$${amount.toStringAsFixed(2)}',
-          style: appFont.copyWith(
-            fontWeight: FontWeight.bold,
+          style:
+              appFont.copyWith(
+            fontWeight:
+                FontWeight.bold,
             color: bold
-                ? theme.colorScheme.primary
-                : theme.colorScheme.onSurface,
+                ? theme
+                    .colorScheme
+                    .primary
+                : theme
+                    .colorScheme
+                    .onSurface,
           ),
         ),
       ],
     );
-  }
-
-  // ============================================================
-  // PASSWORD VERIFICATION
-  // ============================================================
-
-  Future<bool> _showPasswordDialog() async {
-    final bool? result =
-        await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (context) =>
-            const PasswordVerificationScreen(),
-      ),
-    );
-
-    return result == true;
   }
 
   // ============================================================
@@ -1009,7 +1677,8 @@ Future<void> _findAccount() async {
     // SENDER TRANSACTION
     // ----------------------------------------------------------
 
-    await TransactionService.addTransaction(
+    await TransactionService
+        .addTransaction(
       userId: senderId,
       title: 'Sent to $receiverName',
       amount: -amount,
@@ -1022,7 +1691,8 @@ Future<void> _findAccount() async {
     // RECEIVER TRANSACTION
     // ----------------------------------------------------------
 
-    await TransactionService.addTransaction(
+    await TransactionService
+        .addTransaction(
       userId: receiverId,
       title: 'Received from $senderName',
       amount: amount,
@@ -1035,22 +1705,28 @@ Future<void> _findAccount() async {
     // SENDER NOTIFICATION
     // ----------------------------------------------------------
 
-    debugPrint('ADDING SENDER NOTIFICATION');
+    debugPrint(
+      'ADDING SENDER NOTIFICATION',
+    );
 
-    await NotificationService.addNotification(
+    await NotificationService
+        .addNotification(
       userId: senderId,
       type: 'sent',
       amount: amount,
       personName: receiverName,
     );
 
-    debugPrint('ADDING RECEIVER NOTIFICATION');
-
     // ----------------------------------------------------------
     // RECEIVER NOTIFICATION
     // ----------------------------------------------------------
 
-    await NotificationService.addNotification(
+    debugPrint(
+      'ADDING RECEIVER NOTIFICATION',
+    );
+
+    await NotificationService
+        .addNotification(
       userId: receiverId,
       type: 'received',
       amount: amount,
@@ -1140,9 +1816,8 @@ Future<void> _findAccount() async {
             transaction['amount'];
 
         if (transactionAmount is num) {
-          total += transactionAmount
-              .abs()
-              .toDouble();
+          total +=
+              transactionAmount.abs().toDouble();
         }
       }
     }
@@ -1177,20 +1852,26 @@ Future<void> _findAccount() async {
           color: Theme.of(context)
               .colorScheme
               .outline
-              .withValues(alpha: 0.3),
+              .withValues(
+            alpha: 0.3,
+          ),
         ),
       ),
-      enabledBorder: OutlineInputBorder(
+      enabledBorder:
+          OutlineInputBorder(
         borderRadius:
             BorderRadius.circular(18),
         borderSide: BorderSide(
           color: Theme.of(context)
               .colorScheme
               .outline
-              .withValues(alpha: 0.25),
+              .withValues(
+            alpha: 0.25,
+          ),
         ),
       ),
-      focusedBorder: OutlineInputBorder(
+      focusedBorder:
+          OutlineInputBorder(
         borderRadius:
             BorderRadius.circular(18),
         borderSide: BorderSide(
@@ -1210,23 +1891,34 @@ Future<void> _findAccount() async {
     return ValueListenableBuilder<String>(
       valueListenable:
           LanguageService.languageNotifier,
-      builder:
-          (context, language, child) {
-        final double balance = _balance;
+      builder: (
+        context,
+        language,
+        child,
+      ) {
+        final double balance =
+            _balance;
 
         final double todaySent =
             _getTodaySentAmount();
 
-        const double dailyLimit = 5000;
+        const double dailyLimit =
+            5000;
 
         final double remainingLimit =
             (dailyLimit - todaySent)
-                .clamp(0, dailyLimit)
+                .clamp(
+                  0,
+                  dailyLimit,
+                )
                 .toDouble();
 
         final double progress =
             (todaySent / dailyLimit)
-                .clamp(0.0, 1.0)
+                .clamp(
+                  0.0,
+                  1.0,
+                )
                 .toDouble();
 
         return Scaffold(
@@ -1234,7 +1926,9 @@ Future<void> _findAccount() async {
               backgroundColor,
           appBar: AppBar(
             title: Text(
-              AppText.get('send_money'),
+              AppText.get(
+                'send_money',
+              ),
               style: appFont.copyWith(
                 fontWeight:
                     FontWeight.bold,
@@ -1246,7 +1940,8 @@ Future<void> _findAccount() async {
             elevation: 0,
           ),
           body: SafeArea(
-            child: SingleChildScrollView(
+            child:
+                SingleChildScrollView(
               padding:
                   const EdgeInsets.fromLTRB(
                 20,
@@ -1263,9 +1958,12 @@ Future<void> _findAccount() async {
                   // ==================================================
 
                   Container(
-                    width: double.infinity,
+                    width:
+                        double.infinity,
                     padding:
-                        const EdgeInsets.all(22),
+                        const EdgeInsets.all(
+                      22,
+                    ),
                     decoration:
                         BoxDecoration(
                       gradient:
@@ -1276,8 +1974,8 @@ Future<void> _findAccount() async {
                         ],
                         begin:
                             Alignment.topLeft,
-                        end:
-                            Alignment.bottomRight,
+                        end: Alignment
+                            .bottomRight,
                       ),
                       borderRadius:
                           BorderRadius.circular(
@@ -1285,8 +1983,9 @@ Future<void> _findAccount() async {
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: primaryColor
-                              .withValues(
+                          color:
+                              primaryColor
+                                  .withValues(
                             alpha: 0.22,
                           ),
                           blurRadius: 20,
@@ -1302,22 +2001,26 @@ Future<void> _findAccount() async {
                       children: [
                         Container(
                           padding:
-                              const EdgeInsets.all(
+                              const EdgeInsets
+                                  .all(
                             15,
                           ),
                           decoration:
                               BoxDecoration(
-                            color: Colors.white
+                            color: Colors
+                                .white
                                 .withValues(
                               alpha: 0.18,
                             ),
                             borderRadius:
-                                BorderRadius.circular(
+                                BorderRadius
+                                    .circular(
                               18,
                             ),
                           ),
                           child: const Icon(
-                            Icons.send_rounded,
+                            Icons
+                                .send_rounded,
                             color:
                                 Colors.white,
                             size: 32,
@@ -1336,13 +2039,14 @@ Future<void> _findAccount() async {
                                 AppText.get(
                                   'send_money',
                                 ),
-                                style:
-                                    appFont.copyWith(
-                                  color:
-                                      Colors.white,
+                                style: appFont
+                                    .copyWith(
+                                  color: Colors
+                                      .white,
                                   fontSize: 22,
                                   fontWeight:
-                                      FontWeight.bold,
+                                      FontWeight
+                                          .bold,
                                 ),
                               ),
                               const SizedBox(
@@ -1356,9 +2060,10 @@ Future<void> _findAccount() async {
                                 overflow:
                                     TextOverflow
                                         .ellipsis,
-                                style:
-                                    appFont.copyWith(
-                                  color: Colors.white
+                                style: appFont
+                                    .copyWith(
+                                  color: Colors
+                                      .white
                                       .withValues(
                                     alpha: 0.85,
                                   ),
@@ -1372,7 +2077,9 @@ Future<void> _findAccount() async {
                     ),
                   ),
 
-                  const SizedBox(height: 22),
+                  const SizedBox(
+                    height: 22,
+                  ),
 
                   // ==================================================
                   // BALANCE CARD
@@ -1380,7 +2087,9 @@ Future<void> _findAccount() async {
 
                   Container(
                     padding:
-                        const EdgeInsets.all(18),
+                        const EdgeInsets.all(
+                      18,
+                    ),
                     decoration:
                         BoxDecoration(
                       color: cardColor,
@@ -1392,16 +2101,20 @@ Future<void> _findAccount() async {
                         BoxShadow(
                           color: Colors.black
                               .withValues(
-                            alpha:
-                                Theme.of(context)
-                                            .brightness ==
-                                        Brightness.dark
-                                    ? 0.08
-                                    : 0.05,
+                            alpha: Theme.of(
+                                      context,
+                                    ).brightness ==
+                                    Brightness
+                                        .dark
+                                ? 0.08
+                                : 0.05,
                           ),
                           blurRadius: 14,
                           offset:
-                              const Offset(0, 5),
+                              const Offset(
+                            0,
+                            5,
+                          ),
                         ),
                       ],
                     ),
@@ -1409,17 +2122,20 @@ Future<void> _findAccount() async {
                       children: [
                         Container(
                           padding:
-                              const EdgeInsets.all(
+                              const EdgeInsets
+                                  .all(
                             12,
                           ),
                           decoration:
                               BoxDecoration(
-                            color: Colors.green
+                            color: Colors
+                                .green
                                 .withValues(
                               alpha: 0.12,
                             ),
                             borderRadius:
-                                BorderRadius.circular(
+                                BorderRadius
+                                    .circular(
                               15,
                             ),
                           ),
@@ -1444,8 +2160,8 @@ Future<void> _findAccount() async {
                                 AppText.get(
                                   'current_balance',
                                 ),
-                                style:
-                                    appFont.copyWith(
+                                style: appFont
+                                    .copyWith(
                                   color:
                                       secondaryTextColor,
                                   fontSize: 13,
@@ -1456,12 +2172,14 @@ Future<void> _findAccount() async {
                               ),
                               Text(
                                 '\$${balance.toStringAsFixed(2)}',
-                                style:
-                                    appFont.copyWith(
-                                  color: textColor,
+                                style: appFont
+                                    .copyWith(
+                                  color:
+                                      textColor,
                                   fontSize: 22,
                                   fontWeight:
-                                      FontWeight.bold,
+                                      FontWeight
+                                          .bold,
                                 ),
                               ),
                             ],
@@ -1471,7 +2189,9 @@ Future<void> _findAccount() async {
                     ),
                   ),
 
-                  const SizedBox(height: 18),
+                  const SizedBox(
+                    height: 18,
+                  ),
 
                   // ==================================================
                   // RECIPIENT SECTION
@@ -1490,12 +2210,17 @@ Future<void> _findAccount() async {
                     ),
                   ),
 
-                  const SizedBox(height: 10),
+                  const SizedBox(
+                    height: 10,
+                  ),
 
                   Container(
-                    width: double.infinity,
+                    width:
+                        double.infinity,
                     padding:
-                        const EdgeInsets.all(18),
+                        const EdgeInsets.all(
+                      18,
+                    ),
                     decoration:
                         BoxDecoration(
                       color: cardColor,
@@ -1506,7 +2231,9 @@ Future<void> _findAccount() async {
                       border: Border.all(
                         color: recipientId ==
                                 null
-                            ? Theme.of(context)
+                            ? Theme.of(
+                                context,
+                              )
                                 .colorScheme
                                 .outline
                                 .withValues(
@@ -1514,8 +2241,8 @@ Future<void> _findAccount() async {
                                 )
                             : primaryColor
                                 .withValues(
-                                  alpha: 0.4,
-                                ),
+                                alpha: 0.4,
+                              ),
                       ),
                     ),
                     child: recipientId ==
@@ -1537,7 +2264,8 @@ Future<void> _findAccount() async {
                                         0.10,
                                   ),
                                   shape:
-                                      BoxShape.circle,
+                                      BoxShape
+                                          .circle,
                                 ),
                                 child: Icon(
                                   Icons
@@ -1557,12 +2285,13 @@ Future<void> _findAccount() async {
                                 textAlign:
                                     TextAlign
                                         .center,
-                                style:
-                                    appFont.copyWith(
+                                style: appFont
+                                    .copyWith(
                                   color:
                                       secondaryTextColor,
                                   fontWeight:
-                                      FontWeight.w500,
+                                      FontWeight
+                                          .w500,
                                 ),
                               ),
                             ],
@@ -1585,8 +2314,10 @@ Future<void> _findAccount() async {
                                       BoxShape
                                           .circle,
                                 ),
-                                child: const Icon(
-                                  Icons.person_rounded,
+                                child:
+                                    const Icon(
+                                  Icons
+                                      .person_rounded,
                                   color:
                                       Colors.white,
                                 ),
@@ -1595,7 +2326,8 @@ Future<void> _findAccount() async {
                                 width: 14,
                               ),
                               Expanded(
-                                child: Column(
+                                child:
+                                    Column(
                                   crossAxisAlignment:
                                       CrossAxisAlignment
                                           .start,
@@ -1605,12 +2337,13 @@ Future<void> _findAccount() async {
                                           AppText.get(
                                             'unknown',
                                           ),
-                                      maxLines: 1,
+                                      maxLines:
+                                          1,
                                       overflow:
                                           TextOverflow
                                               .ellipsis,
-                                      style:
-                                          appFont.copyWith(
+                                      style: appFont
+                                          .copyWith(
                                         color:
                                             textColor,
                                         fontSize:
@@ -1626,8 +2359,8 @@ Future<void> _findAccount() async {
                                     Text(
                                       '${AppText.get('account')}: '
                                       '${recipientAccountNumber ?? ''}',
-                                      style:
-                                          appFont.copyWith(
+                                      style: appFont
+                                          .copyWith(
                                         color:
                                             secondaryTextColor,
                                         fontSize:
@@ -1642,7 +2375,8 @@ Future<void> _findAccount() async {
                                     _isProcessing
                                         ? null
                                         : _clearRecipient,
-                                icon: const Icon(
+                                icon:
+                                    const Icon(
                                   Icons
                                       .close_rounded,
                                 ),
@@ -1651,98 +2385,9 @@ Future<void> _findAccount() async {
                           ),
                   ),
 
-                  const SizedBox(height: 12),
-
-                  // ==================================================
-                  // QR + FIND ACCOUNT
-                  // ==================================================
-
-                  Row(
-                    children: [
-                      Expanded(
-                        child:
-                            OutlinedButton.icon(
-                          onPressed:
-                              _isProcessing
-                                  ? null
-                                  : _scanQrCode,
-                          icon: const Icon(
-                            Icons
-                                .qr_code_scanner_rounded,
-                          ),
-                          label: Text(
-                            AppText.get(
-                              'scan_qr_code',
-                            ),
-                            style:
-                                appFont.copyWith(
-                              fontWeight:
-                                  FontWeight.w600,
-                            ),
-                          ),
-                          style:
-                              OutlinedButton.styleFrom(
-                            minimumSize:
-                                const Size(
-                              0,
-                              52,
-                            ),
-                            shape:
-                                RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius
-                                      .circular(
-                                16,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(
-                        width: 10,
-                      ),
-                      Expanded(
-                        child:
-                            OutlinedButton.icon(
-                          onPressed:
-                              _isProcessing
-                                  ? null
-                                  : _findAccount,
-                          icon: const Icon(
-                            Icons.search_rounded,
-                          ),
-                          label: Text(
-                            AppText.get(
-                              'find_account',
-                            ),
-                            style:
-                                appFont.copyWith(
-                              fontWeight:
-                                  FontWeight.w600,
-                            ),
-                          ),
-                          style:
-                              OutlinedButton.styleFrom(
-                            minimumSize:
-                                const Size(
-                              0,
-                              52,
-                            ),
-                            shape:
-                                RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius
-                                      .circular(
-                                16,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                  const SizedBox(
+                    height: 12,
                   ),
-
-                  const SizedBox(height: 12),
 
                   // ==================================================
                   // ACCOUNT NUMBER
@@ -1759,29 +2404,54 @@ Future<void> _findAccount() async {
                         appFont.copyWith(
                       color: textColor,
                     ),
+                    onChanged:
+                        _onAccountNumberChanged,
                     decoration:
                         _inputDecoration(
-                      label:
-                          AppText.get(
+                      label: AppText.get(
                         'account_number',
                       ),
-                      hint:
-                          AppText.get(
+                      hint: AppText.get(
                         'enter_account_number',
                       ),
                       icon: Icons
                           .account_circle_rounded,
+                    ).copyWith(
+                      suffixIcon:
+                          _isFindingAccount
+                              ? const Padding(
+                                  padding:
+                                      EdgeInsets
+                                          .all(
+                                    14,
+                                  ),
+                                  child:
+                                      SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child:
+                                        CircularProgressIndicator(
+                                      strokeWidth:
+                                          2,
+                                    ),
+                                  ),
+                                )
+                              : null,
                     ),
                   ),
 
-                  const SizedBox(height: 24),
+                  const SizedBox(
+                    height: 24,
+                  ),
 
                   // ==================================================
                   // AMOUNT SECTION
                   // ==================================================
 
                   Text(
-                    AppText.get('amount'),
+                    AppText.get(
+                      'amount',
+                    ),
                     style:
                         appFont.copyWith(
                       color: textColor,
@@ -1791,11 +2461,15 @@ Future<void> _findAccount() async {
                     ),
                   ),
 
-                  const SizedBox(height: 10),
+                  const SizedBox(
+                    height: 10,
+                  ),
 
                   Container(
                     padding:
-                        const EdgeInsets.all(18),
+                        const EdgeInsets.all(
+                      18,
+                    ),
                     decoration:
                         BoxDecoration(
                       color: cardColor,
@@ -1842,7 +2516,8 @@ Future<void> _findAccount() async {
                               secondaryTextColor,
                           fontSize: 17,
                           fontWeight:
-                              FontWeight.normal,
+                              FontWeight
+                                  .normal,
                         ),
                         border:
                             InputBorder.none,
@@ -1850,12 +2525,15 @@ Future<void> _findAccount() async {
                     ),
                   ),
 
-                  const SizedBox(height: 10),
+                  const SizedBox(
+                    height: 10,
+                  ),
 
                   Row(
                     children: [
                       Icon(
-                        Icons.info_outline_rounded,
+                        Icons
+                            .info_outline_rounded,
                         size: 16,
                         color:
                             secondaryTextColor,
@@ -1867,8 +2545,8 @@ Future<void> _findAccount() async {
                         child: Text(
                           '${AppText.get('minimum')} \$1.00 • '
                           '${AppText.get('maximum')} \$5,000.00',
-                          style:
-                              appFont.copyWith(
+                          style: appFont
+                              .copyWith(
                             color:
                                 secondaryTextColor,
                             fontSize: 12,
@@ -1878,7 +2556,9 @@ Future<void> _findAccount() async {
                     ],
                   ),
 
-                  const SizedBox(height: 22),
+                  const SizedBox(
+                    height: 22,
+                  ),
 
                   // ==================================================
                   // DAILY LIMIT CARD
@@ -1886,7 +2566,9 @@ Future<void> _findAccount() async {
 
                   Container(
                     padding:
-                        const EdgeInsets.all(18),
+                        const EdgeInsets.all(
+                      18,
+                    ),
                     decoration:
                         BoxDecoration(
                       color: cardColor,
@@ -1895,8 +2577,9 @@ Future<void> _findAccount() async {
                         20,
                       ),
                       border: Border.all(
-                        color: primaryColor
-                            .withValues(
+                        color:
+                            primaryColor
+                                .withValues(
                           alpha: 0.15,
                         ),
                       ),
@@ -1913,7 +2596,8 @@ Future<void> _findAccount() async {
                               ),
                               decoration:
                                   BoxDecoration(
-                                color: Colors.orange
+                                color: Colors
+                                    .orange
                                     .withValues(
                                   alpha: 0.12,
                                 ),
@@ -1923,7 +2607,8 @@ Future<void> _findAccount() async {
                                   13,
                                 ),
                               ),
-                              child: const Icon(
+                              child:
+                                  const Icon(
                                 Icons
                                     .speed_rounded,
                                 color:
@@ -1943,8 +2628,8 @@ Future<void> _findAccount() async {
                                     AppText.get(
                                       'daily_limit',
                                     ),
-                                    style:
-                                        appFont.copyWith(
+                                    style: appFont
+                                        .copyWith(
                                       color:
                                           textColor,
                                       fontWeight:
@@ -1958,8 +2643,8 @@ Future<void> _findAccount() async {
                                   Text(
                                     '\$${remainingLimit.toStringAsFixed(2)} '
                                     '${AppText.get('remaining')}',
-                                    style:
-                                        appFont.copyWith(
+                                    style: appFont
+                                        .copyWith(
                                       color:
                                           secondaryTextColor,
                                       fontSize:
@@ -1971,8 +2656,8 @@ Future<void> _findAccount() async {
                             ),
                             Text(
                               '\$${todaySent.toStringAsFixed(0)} / \$5,000',
-                              style:
-                                  appFont.copyWith(
+                              style: appFont
+                                  .copyWith(
                                 color:
                                     primaryColor,
                                 fontWeight:
@@ -1987,12 +2672,14 @@ Future<void> _findAccount() async {
                         ),
                         ClipRRect(
                           borderRadius:
-                              BorderRadius.circular(
+                              BorderRadius
+                                  .circular(
                             10,
                           ),
                           child:
                               LinearProgressIndicator(
-                            value: progress,
+                            value:
+                                progress,
                             minHeight: 8,
                             backgroundColor:
                                 Theme.of(
@@ -2014,27 +2701,33 @@ Future<void> _findAccount() async {
                     ),
                   ),
 
-                  const SizedBox(height: 24),
+                  const SizedBox(
+                    height: 24,
+                  ),
 
                   // ==================================================
                   // SEND BUTTON
                   // ==================================================
 
                   SizedBox(
-                    width: double.infinity,
+                    width:
+                        double.infinity,
                     height: 58,
-                    child: ElevatedButton(
+                    child:
+                        ElevatedButton(
                       onPressed:
                           _isProcessing
                               ? null
                               : sendMoney,
                       style:
-                          ElevatedButton.styleFrom(
+                          ElevatedButton
+                              .styleFrom(
                         elevation: 0,
                         shape:
                             RoundedRectangleBorder(
                           borderRadius:
-                              BorderRadius.circular(
+                              BorderRadius
+                                  .circular(
                             18,
                           ),
                         ),
@@ -2051,7 +2744,8 @@ Future<void> _findAccount() async {
                                     strokeWidth:
                                         2.5,
                                     color:
-                                        Colors.white,
+                                        Colors
+                                            .white,
                                   ),
                                 )
                               : Row(
@@ -2062,8 +2756,8 @@ Future<void> _findAccount() async {
                                     const Icon(
                                       Icons
                                           .send_rounded,
-                                      color:
-                                          Colors.white,
+                                      color: Colors
+                                          .white,
                                     ),
                                     const SizedBox(
                                       width: 10,
@@ -2072,10 +2766,10 @@ Future<void> _findAccount() async {
                                       AppText.get(
                                         'send_money',
                                       ),
-                                      style:
-                                          appFont.copyWith(
-                                        color:
-                                            Colors.white,
+                                      style: appFont
+                                          .copyWith(
+                                        color: Colors
+                                            .white,
                                         fontSize:
                                             17,
                                         fontWeight:
@@ -2093,467 +2787,6 @@ Future<void> _findAccount() async {
           ),
         );
       },
-    );
-  }
-}
-
-// ==================================================================
-// PASSWORD VERIFICATION SCREEN
-// ==================================================================
-
-class PasswordVerificationScreen
-    extends StatefulWidget {
-  const PasswordVerificationScreen({
-    super.key,
-  });
-
-  @override
-  State<PasswordVerificationScreen>
-      createState() =>
-          _PasswordVerificationScreenState();
-}
-
-class _PasswordVerificationScreenState
-    extends State<PasswordVerificationScreen> {
-  final TextEditingController
-      passwordController =
-      TextEditingController();
-
-  bool hidePassword = true;
-  bool _isVerifying = false;
-
-  // ============================================================
-  // FONT
-  // ============================================================
-
-  TextStyle get appFont {
-    final language =
-        LanguageService.languageNotifier.value;
-
-    switch (language) {
-      case 'Khmer':
-        return const TextStyle(
-          fontFamily: 'NotoSansKhmer',
-        );
-
-      case 'Chinese':
-        return const TextStyle(
-          fontFamily: 'NotoSansSC',
-        );
-
-      default:
-        return const TextStyle(
-          fontFamily: 'NotoSans',
-        );
-    }
-  }
-
-  // ============================================================
-  // DISPOSE
-  // ============================================================
-
-  @override
-  void dispose() {
-    passwordController.dispose();
-    super.dispose();
-  }
-
-  // ============================================================
-  // VERIFY
-  // ============================================================
-
-  void _verify() {
-    if (_isVerifying) {
-      return;
-    }
-
-    final String password =
-        passwordController.text.trim();
-
-    if (password.isEmpty) {
-      _showMessage(
-        AppText.get('enter_password'),
-      );
-      return;
-    }
-
-    setState(() {
-      _isVerifying = true;
-    });
-
-    final bool valid =
-        UserService.verifyPassword(
-      password,
-    );
-
-    if (!mounted) {
-      return;
-    }
-
-    if (!valid) {
-      setState(() {
-        _isVerifying = false;
-      });
-
-      _showMessage(
-        AppText.get(
-          'incorrect_password',
-        ),
-      );
-
-      return;
-    }
-
-    Navigator.of(context).pop(true);
-  }
-
-  // ============================================================
-  // MESSAGE
-  // ============================================================
-
-  void _showMessage(String message) {
-    if (!mounted) {
-      return;
-    }
-
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior:
-              SnackBarBehavior.floating,
-          margin:
-              const EdgeInsets.all(16),
-          shape:
-              RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(14),
-          ),
-          content: Text(
-            message,
-            style: appFont,
-          ),
-        ),
-      );
-  }
-
-  // ============================================================
-  // BUILD
-  // ============================================================
-
-  @override
-  Widget build(BuildContext context) {
-    final theme =
-        Theme.of(context);
-
-    final Color primary =
-        theme.colorScheme.primary;
-
-    final Color background =
-        theme.brightness ==
-                Brightness.dark
-            ? const Color(0xFF0F172A)
-            : const Color(0xFFF5F7FB);
-
-    return Scaffold(
-      backgroundColor:
-          background,
-
-      appBar: AppBar(
-        title: Text(
-          AppText.get(
-            'verify_transfer',
-          ),
-          style: appFont.copyWith(
-            fontWeight:
-                FontWeight.bold,
-          ),
-        ),
-        centerTitle: true,
-        backgroundColor:
-            Colors.transparent,
-        elevation: 0,
-      ),
-
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding:
-              const EdgeInsets.all(24),
-          child: Column(
-            children: [
-              const SizedBox(height: 25),
-
-              // ==================================================
-              // SECURITY ICON
-              // ==================================================
-
-              Container(
-                width: 100,
-                height: 100,
-                decoration:
-                    BoxDecoration(
-                  gradient:
-                      LinearGradient(
-                    colors: [
-                      primary,
-                      theme
-                          .colorScheme
-                          .secondary,
-                    ],
-                    begin:
-                        Alignment.topLeft,
-                    end:
-                        Alignment.bottomRight,
-                  ),
-                  shape:
-                      BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: primary
-                          .withValues(
-                        alpha: 0.22,
-                      ),
-                      blurRadius: 25,
-                      offset:
-                          const Offset(
-                        0,
-                        10,
-                      ),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.lock_rounded,
-                  color:
-                      Colors.white,
-                  size: 46,
-                ),
-              ),
-
-              const SizedBox(height: 25),
-
-              // ==================================================
-              // TITLE
-              // ==================================================
-
-              Text(
-                AppText.get(
-                  'enter_password',
-                ),
-                textAlign:
-                    TextAlign.center,
-                style:
-                    appFont.copyWith(
-                  color:
-                      theme.colorScheme
-                          .onSurface,
-                  fontSize: 24,
-                  fontWeight:
-                      FontWeight.bold,
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              Text(
-                AppText.get(
-                  'password_required_transfer',
-                ),
-                textAlign:
-                    TextAlign.center,
-                style:
-                    appFont.copyWith(
-                  color: theme
-                      .colorScheme
-                      .onSurfaceVariant,
-                  fontSize: 14,
-                ),
-              ),
-
-              const SizedBox(height: 30),
-
-              // ==================================================
-              // PASSWORD CARD
-              // ==================================================
-
-              Container(
-                padding:
-                    const EdgeInsets.all(20),
-                decoration:
-                    BoxDecoration(
-                  color:
-                      theme.colorScheme
-                          .surface,
-                  borderRadius:
-                      BorderRadius.circular(
-                    22,
-                  ),
-                ),
-                child: TextField(
-                  controller:
-                      passwordController,
-                  enabled:
-                      !_isVerifying,
-                  obscureText:
-                      hidePassword,
-                  keyboardType:
-                      TextInputType.number,
-                  style:
-                      appFont.copyWith(
-                    color: theme
-                        .colorScheme
-                        .onSurface,
-                  ),
-                  onSubmitted: (_) {
-                    _verify();
-                  },
-                  decoration:
-                      InputDecoration(
-                    labelText:
-                        AppText.get(
-                      'password',
-                    ),
-                    hintText:
-                        AppText.get(
-                      'enter_password',
-                    ),
-                    prefixIcon:
-                        const Icon(
-                      Icons
-                          .lock_outline_rounded,
-                    ),
-                    filled: true,
-                    fillColor:
-                        background,
-                    border:
-                        OutlineInputBorder(
-                      borderRadius:
-                          BorderRadius.circular(
-                        17,
-                      ),
-                    ),
-                    focusedBorder:
-                        OutlineInputBorder(
-                      borderRadius:
-                          BorderRadius.circular(
-                        17,
-                      ),
-                      borderSide:
-                          BorderSide(
-                        color: primary,
-                        width: 2,
-                      ),
-                    ),
-                    suffixIcon:
-                        IconButton(
-                      icon: Icon(
-                        hidePassword
-                            ? Icons
-                                .visibility_rounded
-                            : Icons
-                                .visibility_off_rounded,
-                      ),
-                      onPressed:
-                          _isVerifying
-                              ? null
-                              : () {
-                                  setState(() {
-                                    hidePassword =
-                                        !hidePassword;
-                                  });
-                                },
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 20),
-
-              // ==================================================
-              // VERIFY BUTTON
-              // ==================================================
-
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child:
-                    ElevatedButton.icon(
-                  onPressed:
-                      _isVerifying
-                          ? null
-                          : _verify,
-                  icon:
-                      _isVerifying
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child:
-                                  CircularProgressIndicator(
-                                strokeWidth:
-                                    2.5,
-                                color:
-                                    Colors.white,
-                              ),
-                            )
-                          : const Icon(
-                              Icons
-                                  .verified_user_rounded,
-                              color:
-                                  Colors.white,
-                            ),
-                  label: Text(
-                    AppText.get(
-                      'verify_and_send',
-                    ),
-                    style:
-                        appFont.copyWith(
-                      color:
-                          Colors.white,
-                      fontSize: 16,
-                      fontWeight:
-                          FontWeight.bold,
-                    ),
-                  ),
-                  style:
-                      ElevatedButton.styleFrom(
-                    backgroundColor:
-                        primary,
-                    elevation: 0,
-                    shape:
-                        RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.circular(
-                        18,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              TextButton(
-                onPressed:
-                    _isVerifying
-                        ? null
-                        : () {
-                            Navigator.of(
-                              context,
-                            ).pop(false);
-                          },
-                child: Text(
-                  AppText.get('cancel'),
-                  style:
-                      appFont.copyWith(
-                    fontWeight:
-                        FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

@@ -6,6 +6,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/language_service.dart';
 import '../services/settings_service.dart';
 import '../services/app_text.dart';
+import '../services/email_otp_service.dart';
+import 'email_otp_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -117,140 +119,138 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
   }
 
-  Future<void> _register() async {
-    final name =
-        nameController.text.trim();
+    Future<void> _register() async {
+      final name =
+          nameController.text.trim();
 
-    final email =
-        emailController.text.trim().toLowerCase();
+      final email =
+          emailController.text.trim().toLowerCase();
 
-    final phone =
-        phoneController.text.trim();
+      final phone =
+          phoneController.text.trim();
 
-    final password =
-        passwordController.text.trim();
+      final password =
+          passwordController.text.trim();
 
-    final confirmPassword =
-        confirmPasswordController.text.trim();
-
-    // ============================================================
-    // CHECK EMPTY FIELDS
-    // ============================================================
-
-    if (name.isEmpty ||
-        email.isEmpty ||
-        phone.isEmpty ||
-        password.isEmpty ||
-        confirmPassword.isEmpty) {
-      _showMessage(
-        AppText.get(
-          'please_fill_all_fields',
-        ),
-      );
-      return;
-    }
-
-    // ============================================================
-    // CHECK PASSWORD
-    // ============================================================
-
-    if (password != confirmPassword) {
-      _showMessage(
-        AppText.get(
-          'passwords_do_not_match',
-        ),
-      );
-      return;
-    }
-
-    // ============================================================
-    // CHECK MINIMUM PASSWORD LENGTH
-    // ============================================================
-
-    if (password.length < 6) {
-      _showMessage(
-        AppText.get(
-          'password_too_short',
-        ),
-      );
-      return;
-    }
-
-    try {
-      final FirebaseFirestore firestore =
-          FirebaseFirestore.instance;
+      final confirmPassword =
+          confirmPasswordController.text.trim();
 
       // ============================================================
-      // 1. CREATE FIREBASE AUTH ACCOUNT
+      // CHECK EMPTY FIELDS
       // ============================================================
 
-      final UserCredential userCredential =
-          await FirebaseAuth.instance
-              .createUserWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-
-      final User? firebaseUser =
-          userCredential.user;
-
-      if (firebaseUser == null) {
+      if (name.isEmpty ||
+          email.isEmpty ||
+          phone.isEmpty ||
+          password.isEmpty ||
+          confirmPassword.isEmpty) {
         _showMessage(
-          'Registration failed.',
+          AppText.get(
+            'please_fill_all_fields',
+          ),
         );
         return;
       }
 
-      final String userId =
-          firebaseUser.uid;
-
       // ============================================================
-      // 2. GENERATE ACCOUNT NUMBER
+      // CHECK PASSWORD
       // ============================================================
 
-      final int accountNumber =
-          int.parse(
-            DateTime.now()
-                .millisecondsSinceEpoch
-                .toString()
-                .substring(7),
+      if (password != confirmPassword) {
+        _showMessage(
+          AppText.get(
+            'passwords_do_not_match',
+          ),
+        );
+        return;
+      }
+
+      // ============================================================
+      // CHECK MINIMUM PASSWORD LENGTH
+      // ============================================================
+
+      if (password.length < 6) {
+        _showMessage(
+          AppText.get(
+            'password_too_short',
+          ),
+        );
+        return;
+      }
+
+      try {
+        final FirebaseFirestore firestore =
+            FirebaseFirestore.instance;
+
+        // ==========================================================
+        // 1. CREATE FIREBASE AUTH ACCOUNT
+        // ==========================================================
+
+        final UserCredential userCredential =
+            await FirebaseAuth.instance
+                .createUserWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+
+        final User? firebaseUser =
+            userCredential.user;
+
+        if (firebaseUser == null) {
+          _showMessage(
+            'Registration failed.',
           );
+          return;
+        }
 
-      // ============================================================
-      // 3. CREATE USER DOCUMENT
-      // ============================================================
+        final String userId =
+            firebaseUser.uid;
 
-      await firestore
-          .collection('users')
-          .doc(userId)
-          .set({
-        'fullName': name,
-        'phone': phone,
-        'email': email,
-        'accountNumber':
-            accountNumber,
-        'profileImage': '',
-        'createdAt':
-            FieldValue.serverTimestamp(),
-      });
+        // ==========================================================
+        // 2. GENERATE ACCOUNT NUMBER
+        // ==========================================================
 
-      // ============================================================
-      // 4. CREATE WALLET
-      // ============================================================
+        final int accountNumber =
+            int.parse(
+              DateTime.now()
+                  .millisecondsSinceEpoch
+                  .toString()
+                  .substring(7),
+            );
 
-      await firestore
-          .collection('wallets')
-          .doc(userId)
-          .set({
-        'balance': 0.0,
-        'currency': 'USD',
-        'updatedAt':
-            FieldValue.serverTimestamp(),
-      });
+        // ==========================================================
+        // 3. CREATE USER DOCUMENT
+        // ==========================================================
 
-      // ============================================================
-      // 5. CREATE SETTINGS
-      // ============================================================
+        await firestore
+            .collection('users')
+            .doc(userId)
+            .set({
+          'fullName': name,
+          'phone': phone,
+          'email': email,
+          'accountNumber': accountNumber,
+          'createdAt':
+              FieldValue.serverTimestamp(),
+        });
+
+        // ==========================================================
+        // 4. CREATE WALLET
+        // ==========================================================
+
+        await firestore
+            .collection('wallets')
+            .doc(userId)
+            .set({
+          'balance': 0.0,
+          'currency': 'USD',
+          'updatedAt':
+              FieldValue.serverTimestamp(),
+        });
+
+        // ==========================================================
+        // 5. CREATE SETTINGS
+        // ==========================================================
 
       await firestore
           .collection('settings')
@@ -262,71 +262,82 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 .value,
         'darkMode': false,
         'notificationsEnabled': true,
+
+        // Enable 2FA automatically for new users
+        'twoFactorEnabled': true,
       });
 
-      // ============================================================
-      // 6. SIGN OUT AFTER REGISTRATION
-      // ============================================================
+        // ==========================================================
+        // 6. GENERATE AND SEND EMAIL OTP
+        // ==========================================================
 
-      await FirebaseAuth.instance
-          .signOut();
+        final String? otp =
+            await EmailOtpService.generateOtp(
+          userId: userId,
+          email: email,
+        );
 
-      if (!mounted) {
-        return;
-      }
+        if (!mounted) return;
 
-      _showMessage(
-        AppText.get(
-          'registration_successful',
-        ),
-      );
-
-      // ============================================================
-      // RETURN TO LOGIN SCREEN
-      // ============================================================
-
-      Navigator.pop(context);
-    } on FirebaseAuthException catch (e) {
-      String message;
-
-      switch (e.code) {
-        case 'email-already-in-use':
-          message = AppText.get(
-            'email_already_exists',
+        if (otp == null) {
+          _showMessage(
+            'Unable to send verification code.',
           );
-          break;
+          return;
+        }
 
-        case 'invalid-email':
-          message =
-              'Invalid email address.';
-          break;
+        // ==========================================================
+        // 7. GO TO OTP SCREEN
+        // ==========================================================
 
-        case 'weak-password':
-          message =
-              'Password is too weak.';
-          break;
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) =>
+                EmailOtpScreen(
+              email: email,
+              userId: userId,
+              isRegistration: true,
+            ),
+          ),
+        );
+      } on FirebaseAuthException catch (e) {
+        String message;
 
-        default:
-          message =
-              e.message ??
-              'Registration failed.';
+        switch (e.code) {
+          case 'email-already-in-use':
+            message = AppText.get(
+              'email_already_exists',
+            );
+            break;
+
+          case 'invalid-email':
+            message =
+                'Invalid email address.';
+            break;
+
+          case 'weak-password':
+            message =
+                'Password is too weak.';
+            break;
+
+          default:
+            message =
+                e.message ??
+                'Registration failed.';
+        }
+
+        if (!mounted) return;
+
+        _showMessage(message);
+      } catch (e) {
+        if (!mounted) return;
+
+        _showMessage(
+          'Error: $e',
+        );
       }
-
-      if (!mounted) {
-        return;
-      }
-
-      _showMessage(message);
-    } catch (e) {
-      if (!mounted) {
-        return;
-      }
-
-      _showMessage(
-        'Error: $e',
-      );
     }
-  }
 
   Widget _buildTextField({
     required TextEditingController controller,

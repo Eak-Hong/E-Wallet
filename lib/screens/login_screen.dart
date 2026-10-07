@@ -12,6 +12,7 @@ import '../services/user_service.dart';
 import '../services/settings_service.dart';
 import '../services/language_service.dart';
 import '../services/app_text.dart';
+import '../services/fcm_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -331,6 +332,10 @@ class _LoginScreenState extends State<LoginScreen> {
         password: password,
       );
 
+      await FcmService.saveToken(
+        userId: userId,
+      );
+
       // ========================================================
       // LOAD USER LANGUAGE
       // ========================================================
@@ -392,6 +397,7 @@ class _LoginScreenState extends State<LoginScreen> {
             builder: (_) => EmailOtpScreen(
               email: firebaseUser.email ?? email,
               userId: userId,
+              isRegistration: false,
             ),
           ),
         );

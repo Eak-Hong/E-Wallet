@@ -8,7 +8,7 @@ import '../services/user_service.dart';
 import '../services/settings_service.dart';
 import '../services/language_service.dart';
 import '../services/app_text.dart';
-import 'change_password_screen.dart';
+
 
 class SecurityScreen extends StatefulWidget {
   const SecurityScreen({super.key});
@@ -459,26 +459,6 @@ class _SecurityScreenState extends State<SecurityScreen> {
   }
 
   // ============================================================
-  // CHANGE PASSWORD
-  // ============================================================
-
-  Future<void> _openChangePassword() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) =>
-            const ChangePasswordScreen(),
-      ),
-    );
-
-    if (!mounted) {
-      return;
-    }
-
-    setState(() {});
-  }
-
-  // ============================================================
   // SECURITY CARD
   // ============================================================
 
@@ -871,35 +851,6 @@ class _SecurityScreenState extends State<SecurityScreen> {
                             Colors.green,
                       ),
                     ),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // ==================================================
-                  // CHANGE PASSWORD
-                  // ==================================================
-
-                  _securityCard(
-                    icon:
-                        Icons.lock_reset_rounded,
-                    iconColor:
-                        Colors.orange,
-                    title: AppText.get(
-                      'change_password',
-                    ),
-                    subtitle:
-                        AppText.get(
-                      'change_password_description',
-                    ),
-                    trailing: Icon(
-                      Icons
-                          .arrow_forward_ios_rounded,
-                      size: 17,
-                      color:
-                          secondaryTextColor,
-                    ),
-                    onTap:
-                        _openChangePassword,
                   ),
 
                   const SizedBox(height: 26),

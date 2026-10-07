@@ -705,18 +705,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
           // VERIFY CURRENT PASSWORD
           // ============================================================
 
-          final bool? passwordVerified =
-              await Navigator.of(context).push<bool>(
-            MaterialPageRoute(
-              builder: (_) =>
-                  const VerifyPasswordScreen(),
-            ),
-          );
+            if (!mounted) {
+              return;
+            }
 
-          if (!mounted ||
-              passwordVerified != true) {
-            return;
-          }
+            final bool? passwordVerified =
+                await Navigator.of(context).push<bool>(
+              MaterialPageRoute(
+                builder: (_) =>
+                    const VerifyPasswordScreen(),
+              ),
+            );
+
+            if (!mounted ||
+                passwordVerified != true) {
+              return;
+            }
 
           // ============================================================
           // OPEN CHANGE EMAIL PAGE

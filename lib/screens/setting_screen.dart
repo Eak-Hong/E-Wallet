@@ -10,6 +10,7 @@ import 'change_password_screen.dart';
 import 'security_screen.dart';
 import 'about_screen.dart';
 import 'language_screen.dart';
+import 'change_transfer_pin_screen.dart';
 
 class SettingScreen extends StatefulWidget {
   const SettingScreen({super.key});
@@ -274,6 +275,31 @@ class _SettingScreenState extends State<SettingScreen> {
                   ),
 
                   const SizedBox(height: 10),
+
+                    // ==================================================
+                    // CHANGE TRANSFER PIN
+                    // ==================================================
+
+                    _navigationCard(
+                      language: language,
+                      icon: Icons.pin_rounded,
+                      iconColor: Colors.orange,
+                      title: AppText.get(
+                        'change_transfer_pin',
+                      ),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) =>
+                                const ChangeTransferPinScreen(),
+                          ),
+                        );
+                      },
+                    ),
+
+                    const SizedBox(height: 10),
+
 
                   // ==================================================
                   // SECURITY
