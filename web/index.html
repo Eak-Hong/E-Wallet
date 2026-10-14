@@ -30,6 +30,26 @@
         );
       }
     };
+
+
+      window.logoutOneSignal = async function() {
+        try {
+          await OneSignal.User.pushSubscription.optOut();
+          await OneSignal.logout();
+
+          console.log(
+            "OneSignal account detached and push disabled."
+          );
+        } catch (error) {
+          console.error(
+            "OneSignal logout failed:",
+            error
+          );
+          throw error;
+        }
+      };
+
+
   });
 </script>
   <!--
@@ -60,7 +80,7 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png">
 
-  <title>banking_app</title>
+  <title>E-Wallet</title>
   <link rel="manifest" href="manifest.json">
   
   
@@ -153,7 +173,10 @@
 
           // Firebase Messaging Service Worker
           navigator.serviceWorker.register(
-            '/firebase-messaging-sw.js'
+            '/firebase-messaging-sw.js',
+            {
+              scope: '/firebase-cloud-messaging-push-scope',
+            }
           ).then(function (registration) {
             console.log(
               'Firebase Messaging Service Worker registered:',

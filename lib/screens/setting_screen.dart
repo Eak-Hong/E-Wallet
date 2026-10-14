@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter/foundation.dart';
+import 'package:onesignal_flutter/onesignal_flutter.dart';
 
 import '../services/user_service.dart';
 import '../services/settings_service.dart';
@@ -193,15 +195,41 @@ class _SettingScreenState extends State<SettingScreen> {
                         .areNotificationsEnabled(
                       userId,
                     ),
-                    onChanged: (value) {
-                      SettingsService
-                          .setNotificationsEnabled(
-                        userId,
-                        value,
-                      );
+                onChanged: (value) async {
+                  // Update the local setting immediately.
+                  SettingsService.notificationsEnabled[userId] =
+                      value;
 
-                      setState(() {});
-                    },
+                  if (mounted) {
+                    setState(() {});
+                  }
+
+                  // Save the setting to Firestore.
+                  await SettingsService.setNotificationsEnabled(
+                    userId,
+                    value,
+                  );
+
+                  // Update OneSignal push subscription.
+                  try {
+                    if (value) {
+                      await OneSignal.Notifications
+                          .requestPermission(true);
+
+                      if (!kIsWeb) {
+                        await OneSignal.User.pushSubscription
+                            .optIn();
+                      }
+                    } else {
+                      await OneSignal.User.pushSubscription
+                          .optOut();
+                    }
+                  } catch (e) {
+                    debugPrint(
+                      'OneSignal notification setting error: $e',
+                    );
+                  }
+                },
                   ),
 
                   const SizedBox(height: 10),

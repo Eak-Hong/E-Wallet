@@ -9,6 +9,13 @@ import '../services/email_otp_service.dart';
 import '../services/app_text.dart';
 import 'set_transfer_pin_screen.dart';
 import 'reset_transfer_pin_screen.dart';
+import '../services/session_service.dart';
+
+import 'package:flutter/foundation.dart';
+import 'package:onesignal_flutter/onesignal_flutter.dart';
+
+import '../services/onesignal_web_service.dart';
+import '../services/fcm_service.dart';
 
 class EmailOtpScreen extends StatefulWidget {
   final String email;
@@ -307,14 +314,41 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
             ),
           ),
         );
-      } else {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (context) => const DashboardScreen(),
-          ),
-        );
-      }
+
+        } else {
+          // Create the active session only after OTP succeeds.
+          await SessionService.createSession(widget.userId);
+
+          // Attach this device to the user's OneSignal identity.
+          try {
+            if (kIsWeb) {
+              await OneSignalWebService.login(widget.userId);
+            } else {
+              OneSignal.login(widget.userId);
+            }
+          } catch (e) {
+            debugPrint('OneSignal login skipped: $e');
+          }
+
+          // Save the FCM token only after OTP succeeds.
+          try {
+            await FcmService.saveToken(
+              userId: widget.userId,
+            );
+          } catch (e) {
+            debugPrint('FCM token save skipped: $e');
+          }
+
+          if (!mounted) return;
+
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const DashboardScreen(),
+            ),
+          );
+        }
+
     } catch (e) {
       debugPrint('================================');
       debugPrint('OTP VERIFICATION ERROR');

@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:onesignal_flutter/onesignal_flutter.dart';
 import 'package:flutter/foundation.dart';
 import '../services/onesignal_web_service.dart';
+import '../services/session_service.dart';
 
 import 'register_screen.dart';
 import 'dashboard_screen.dart';
@@ -274,16 +275,6 @@ class _LoginScreenState extends State<LoginScreen> {
           firebaseUser.uid;
 
       // ========================================================
-      // CONNECT ONESIGNAL USER
-      // ========================================================
-
-      if (kIsWeb) {
-        // OneSignal Web is tested on Firebase Hosting.
-      } else {
-        OneSignal.login(userId);
-      }
-
-      // ========================================================
       // GET USER PROFILE FROM FIRESTORE
       // ========================================================
 
@@ -345,10 +336,6 @@ class _LoginScreenState extends State<LoginScreen> {
         password: password,
       );
 
-      await FcmService.saveToken(
-        userId: userId,
-      );
-
       // ========================================================
       // LOAD USER LANGUAGE
       // ========================================================
@@ -381,7 +368,11 @@ class _LoginScreenState extends State<LoginScreen> {
       // 2FA ENABLED
       // ========================================================
 
-      if (twoFactorEnabled) {
+     if (twoFactorEnabled) {
+      // Do not allow a pending OTP login to reuse an old
+      // locally verified session.
+      await SessionService.clearLocalSession(userId);
+
         // ------------------------------------------------------
         // GENERATE OTP
         // ------------------------------------------------------
@@ -418,12 +409,28 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
-      // ========================================================
-      // 2FA DISABLED
-      // → GO DIRECTLY TO DASHBOARD
-      // ========================================================
+        // 2FA DISABLED
+        // → CREATE SESSION AND CONNECT NOTIFICATIONS
 
-      if (!mounted) return;
+        await SessionService.createSession(userId);
+
+        try {
+          if (kIsWeb) {
+            await OneSignalWebService.login(userId);
+          } else {
+            OneSignal.login(userId);
+          }
+        } catch (e) {
+          debugPrint('OneSignal login skipped: $e');
+        }
+
+        try {
+          await FcmService.saveToken(userId: userId);
+        } catch (e) {
+          debugPrint('FCM token save skipped: $e');
+        }
+
+        if (!mounted) return;
 
       Navigator.pushReplacement(
         context,

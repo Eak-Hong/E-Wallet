@@ -1,6 +1,6 @@
 {
-    "name": "banking_app",
-    "short_name": "banking_app",
+    "name": "E-Wallet",
+    "short_name": "E-Wallet",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

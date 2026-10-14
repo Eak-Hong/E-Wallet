@@ -1674,7 +1674,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
 
         final response = await http.post(
           Uri.parse(
-            'http://192.168.1.16:3000/send-transfer-notification',
+            'https://ewallet-onesignal-backend.onrender.com/send-transfer-notification',
           ),
           headers: {
             'Content-Type': 'application/json',

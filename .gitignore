@@ -54,3 +54,5 @@ node_modules/
 
 # Firebase local files
 .firebase/
+# Local code backups
+functions/index.js.backup

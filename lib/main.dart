@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
-import 'screens/login_screen.dart';
 import 'services/settings_service.dart';
 import 'services/language_service.dart';
 import 'services/fcm_service.dart';
 import 'package:onesignal_flutter/onesignal_flutter.dart';
+import 'screens/session_gate.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -52,7 +52,7 @@ class EWalletApp extends StatelessWidget {
                   ? ThemeMode.dark
                   : ThemeMode.light,
 
-              home: const LoginScreen(),
+              home: const SessionGate(),
             );
           },
         );

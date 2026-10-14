@@ -4,7 +4,7 @@ import 'dart:ui';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:banking_app/screens/profile_screen.dart';
+import 'package:e_wallet/screens/profile_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'login_screen.dart';
