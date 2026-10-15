@@ -636,3 +636,678 @@ exports.verifyEmailOtp = onRequest(
       }
     },
 );
+
+
+/* ============================================================
+            SUSPICIOUS TRANSACTION DETECTION
+            Initial version: detect and create review alerts.
+            ============================================================ */
+
+const FRAUD_RULES = {
+  amountLow: 1000,
+  amountMedium: 5000,
+  amountHigh: 10000,
+  frequencyCount: 5,
+  frequencyWindowMs: 10 * 60 * 1000,
+  repeatedRecipientCount: 3,
+  historyLimit: 100,
+  unusualAmountMultiplier: 3,
+  unusualAmountMinimum: 500,
+};
+
+/**
+           * Convert Firestore timestamps or JavaScript dates to milliseconds.
+           * @param {*} value Date or Firestore timestamp.
+           * @return {number} Milliseconds, or zero if invalid.
+           */
+function fraudTimestampMs(value) {
+  if (value && typeof value.toMillis === "function") {
+    return value.toMillis();
+  }
+
+  if (value instanceof Date) {
+    return value.getTime();
+  }
+
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+
+  return 0;
+}
+
+/**
+           * Determine whether a transaction is completed.
+           * Existing records without a status are accepted because the current
+           * app writes transaction history after a successful wallet operation.
+           * @param {Object} transaction Transaction data.
+           * @return {boolean} Whether the record can be evaluated.
+           */
+function isFraudCompletedTransaction(transaction) {
+  if (!transaction.status) {
+    return true;
+  }
+
+  return [
+    "completed",
+    "success",
+    "successful",
+  ].includes(String(transaction.status).toLowerCase());
+}
+
+/**
+           *  * Analyze a new transaction and save a fraud alert when needed.
+           */
+exports.detectSuspiciousTransaction = onDocumentCreated(
+    "transactions/{transactionId}",
+    async (event) => {
+      const snapshot = event.data;
+
+      if (!snapshot) {
+        return;
+      }
+
+      const transaction = snapshot.data();
+      const transactionId = event.params.transactionId;
+      const userId = transaction.userId;
+
+      if (!userId || !isFraudCompletedTransaction(transaction)) {
+        return;
+      }
+
+      const amountValue = Number(transaction.amount);
+
+      if (
+        !Number.isFinite(amountValue) ||
+                  amountValue === 0
+      ) {
+        return;
+      }
+
+      const amount = Math.abs(amountValue);
+      const isOutgoingTransfer =
+                  transaction.type === "Expense" &&
+                  (
+                    transaction.method === "E-Wallet Transfer" ||
+                    String(transaction.title || "").startsWith("Sent to")
+                  );
+
+      const recipientId =
+                  transaction.relatedUserId ||
+                  transaction.recipientId ||
+                  null;
+
+      const now = Date.now();
+      const windowStart = now - FRAUD_RULES.frequencyWindowMs;
+
+      const reasons = [];
+      let riskScore = 0;
+
+      try {
+        // Read recent transactions for this user.
+        // Filtering in code avoids a compound index for this query.
+        const historySnapshot = await admin
+            .firestore()
+            .collection("transactions")
+            .where("userId", "==", userId)
+            .limit(FRAUD_RULES.historyLimit)
+            .get();
+
+        const history = historySnapshot.docs
+            .filter((doc) => doc.id !== transactionId)
+            .map((doc) => doc.data())
+            .filter((item) =>
+              isFraudCompletedTransaction(item),
+            );
+
+        // --------------------------------------------------------
+        // RULE 1: LARGE TRANSACTION AMOUNT
+        // --------------------------------------------------------
+
+        if (amount >= FRAUD_RULES.amountHigh) {
+          riskScore += 4;
+          reasons.push(
+              `Large transaction: $${amount.toFixed(2)}`,
+          );
+        } else if (amount >= FRAUD_RULES.amountMedium) {
+          riskScore += 3;
+          reasons.push(
+              `Elevated transaction amount: $${amount.toFixed(2)}`,
+          );
+        } else if (amount >= FRAUD_RULES.amountLow) {
+          riskScore += 2;
+          reasons.push(
+              `Transaction amount exceeds $1,000`,
+          );
+        }
+
+        // --------------------------------------------------------
+        // RULE 2: TRANSACTION FREQUENCY WITHIN 10 MINUTES
+        // --------------------------------------------------------
+
+        const recentCount = history.filter((item) => {
+          const time = fraudTimestampMs(item.date);
+
+          return time >= windowStart && time <= now;
+        }).length + 1;
+
+        if (recentCount >= FRAUD_RULES.frequencyCount) {
+          riskScore += 2;
+          reasons.push(
+              `${recentCount} transactions within 10 minutes`,
+          );
+        }
+
+        // --------------------------------------------------------
+        // RULE 3: REPEATED TRANSFERS TO THE SAME RECIPIENT
+        // --------------------------------------------------------
+
+        if (isOutgoingTransfer && recipientId) {
+          const repeatedCount = history.filter((item) => {
+            const sameRecipient =
+                        (item.relatedUserId || item.recipientId) ===
+                        recipientId;
+
+            const outgoing =
+                        item.type === "Expense" &&
+                        (
+                          item.method === "E-Wallet Transfer" ||
+                          String(item.title || "").startsWith("Sent to")
+                        );
+
+            const time = fraudTimestampMs(item.date);
+
+            return sameRecipient &&
+                        outgoing &&
+                        time >= windowStart &&
+                        time <= now;
+          }).length + 1;
+
+          if (
+            repeatedCount >=
+                      FRAUD_RULES.repeatedRecipientCount
+          ) {
+            riskScore += 2;
+            reasons.push(
+                `${repeatedCount} recent transfers to the same recipient`,
+            );
+          }
+        }
+
+        // --------------------------------------------------------
+        // RULE 4: AMOUNT UNUSUAL COMPARED WITH RECENT HISTORY
+        // --------------------------------------------------------
+
+        const historicalAmounts = history
+            .filter((item) => {
+              const type = String(item.type || "");
+
+              return (
+                ["Income", "Expense"].includes(type) &&
+                          isFraudCompletedTransaction(item) &&
+                          Number.isFinite(Number(item.amount)) &&
+                          Number(item.amount) !== 0
+              );
+            })
+            .slice(0, 20)
+            .map((item) => Math.abs(Number(item.amount)));
+
+        if (historicalAmounts.length >= 5) {
+          const averageAmount =
+                      historicalAmounts.reduce(
+                          (sum, value) => sum + value,
+                          0,
+                      ) / historicalAmounts.length;
+
+          if (
+            averageAmount >=
+                        FRAUD_RULES.unusualAmountMinimum &&
+                      amount >=
+                        averageAmount *
+                        FRAUD_RULES.unusualAmountMultiplier
+          ) {
+            riskScore += 3;
+            reasons.push(
+                "Transaction is unusually large compared with recent history",
+            );
+          }
+        }
+
+        // --------------------------------------------------------
+        // RULE 5: RISK CLASSIFICATION
+        // --------------------------------------------------------
+
+        let riskLevel = "low";
+
+        if (riskScore >= 5) {
+          riskLevel = "high";
+        } else if (riskScore >= 2) {
+          riskLevel = "medium";
+        }
+
+        if (riskScore === 0) {
+          console.log(
+              `Transaction ${transactionId}: low risk, no alert.`,
+          );
+          return;
+        }
+
+        // --------------------------------------------------------
+        // SAVE ALERT FOR ADMIN REVIEW
+        // --------------------------------------------------------
+
+        const alertRef = admin
+            .firestore()
+            .collection("fraudAlerts")
+            .doc(transactionId);
+
+        await alertRef.create({
+          transactionId: transactionId,
+          userId: userId,
+          amount: amount,
+          currency: transaction.currency || "USD",
+          transactionType: transaction.type || "Unknown",
+          method: transaction.method || "Unknown",
+          recipientId: recipientId,
+          riskScore: riskScore,
+          riskLevel: riskLevel,
+          reasons: reasons,
+          reviewStatus: "pending",
+          detectionVersion: 1,
+          createdAt: require("firebase-admin/firestore")
+              .FieldValue.serverTimestamp(),
+        });
+
+        console.log(
+            `Fraud alert created for ${transactionId}: ` +
+                      `${riskLevel} risk (${riskScore} points).`,
+        );
+      } catch (error) {
+        // Alert errors must not be mistaken for transaction blocking.
+        console.error(
+            `Fraud detection failed for ${transactionId}:`,
+            error.message,
+        );
+      }
+    },
+);
+
+
+/* ============================================================
+    * ADMIN-ONLY FRAUD ALERT API
+    * Does not require changes to Firestore security rules.
+    * ============================================================
+    */
+
+const FRAUD_REVIEW_STATUSES = [
+  "pending",
+  "reviewed",
+  "dismissed",
+  "confirmed_fraud",
+];
+
+/**
+ * Verifies that the request comes from an enabled admin account.
+ * @param {Object} req - HTTP request containing the bearer token.
+ * @return {Promise<Object>} Verified admin UID and email.
+ */
+async function requireAdminUser(req) {
+  const authorization = req.get("Authorization") || "";
+  const match = authorization.match(/^Bearer (.+)$/);
+
+  if (!match) {
+    throw new Error("UNAUTHENTICATED");
+  }
+
+  const decoded = await admin.auth().verifyIdToken(match[1]);
+
+  if (decoded.admin !== true) {
+    throw new Error("ADMIN_REQUIRED");
+  }
+
+  const user = await admin.auth().getUser(decoded.uid);
+
+  if (user.disabled || !user.email) {
+    throw new Error("INVALID_ACCOUNT");
+  }
+
+  return {
+    uid: user.uid,
+    email: user.email,
+  };
+}
+
+/**
+ * Converts a fraud alert document into JSON-safe data.
+ * @param {Object} doc - Firestore fraud alert document.
+ * @return {Object} Serialized fraud alert.
+ */
+function serializeFraudAlert(doc) {
+  const data = doc.data();
+
+  return {
+    id: doc.id,
+    transactionId: data.transactionId || doc.id,
+    userId: data.userId || "",
+    amount: Number(data.amount || 0),
+    currency: data.currency || "USD",
+    transactionType: data.transactionType || "Unknown",
+    method: data.method || "Unknown",
+    recipientId: data.recipientId || null,
+    riskScore: Number(data.riskScore || 0),
+    riskLevel: data.riskLevel || "low",
+    reasons: Array.isArray(data.reasons) ? data.reasons : [],
+    reviewStatus: data.reviewStatus || "pending",
+    createdAt: data.createdAt && data.createdAt.toDate ?
+          data.createdAt.toDate().toISOString() :
+          null,
+    reviewedAt: data.reviewedAt && data.reviewedAt.toDate ?
+          data.reviewedAt.toDate().toISOString() :
+          null,
+    reviewedBy: data.reviewedBy || null,
+    reviewNotes: data.reviewNotes || "",
+  };
+}
+
+/**
+     * GET is intentionally not used: this endpoint accepts POST only.
+     * Body:
+     * {
+     *   "riskLevel": "high",
+     *   "reviewStatus": "pending",
+     *   "pageSize": 20,
+     *   "cursor": "previous-alert-document-id"
+     * }
+     */
+exports.getFraudAlerts = onRequest(
+    {maxInstances: 5},
+    async (req, res) => {
+      setOtpCors(req, res);
+
+      if (req.method === "OPTIONS") {
+        return res.status(204).send("");
+      }
+
+      if (req.method !== "POST") {
+        return res.status(405).json({
+          success: false,
+          message: "Only POST requests are allowed.",
+        });
+      }
+
+      try {
+        await requireAdminUser(req);
+
+        const body = req.body || {};
+        const riskLevel = body.riskLevel || "all";
+        const reviewStatus = body.reviewStatus || "all";
+
+        if (
+          riskLevel !== "all" &&
+              !["low", "medium", "high"].includes(riskLevel)
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid risk level.",
+          });
+        }
+
+        if (
+          reviewStatus !== "all" &&
+              !FRAUD_REVIEW_STATUSES.includes(reviewStatus)
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid review status.",
+          });
+        }
+
+        const requestedSize = Number(body.pageSize || 20);
+
+        if (
+          !Number.isInteger(requestedSize) ||
+              requestedSize < 1 ||
+              requestedSize > 50
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "pageSize must be between 1 and 50.",
+          });
+        }
+
+        let query = admin.firestore()
+            .collection("fraudAlerts");
+
+        if (riskLevel !== "all") {
+          query = query.where("riskLevel", "==", riskLevel);
+        }
+
+        if (reviewStatus !== "all") {
+          query = query.where("reviewStatus", "==", reviewStatus);
+        }
+
+        query = query
+            .orderBy("createdAt", "desc")
+            .limit(requestedSize);
+
+        if (body.cursor !== undefined && body.cursor !== null) {
+          if (
+            typeof body.cursor !== "string" ||
+                body.cursor.length < 1 ||
+                body.cursor.length > 200
+          ) {
+            return res.status(400).json({
+              success: false,
+              message: "Invalid pagination cursor.",
+            });
+          }
+
+          const cursorDoc = await admin.firestore()
+              .collection("fraudAlerts")
+              .doc(body.cursor)
+              .get();
+
+          if (!cursorDoc.exists) {
+            return res.status(400).json({
+              success: false,
+              message: "Pagination cursor was not found.",
+            });
+          }
+
+          query = query.startAfter(cursorDoc);
+        }
+
+        const snapshot = await query.get();
+        const alerts = snapshot.docs.map(serializeFraudAlert);
+        const lastDoc = snapshot.docs[snapshot.docs.length - 1];
+
+        return res.status(200).json({
+          success: true,
+          alerts: alerts,
+          nextCursor: snapshot.docs.length === requestedSize ?
+                lastDoc.id :
+                null,
+        });
+      } catch (error) {
+        if (
+          error.message === "UNAUTHENTICATED" ||
+              error.code === "auth/argument-error" ||
+              error.code === "auth/id-token-expired" ||
+              error.code === "auth/invalid-id-token"
+        ) {
+          return res.status(401).json({
+            success: false,
+            message: "Authentication required.",
+          });
+        }
+
+        if (error.message === "ADMIN_REQUIRED") {
+          return res.status(403).json({
+            success: false,
+            message: "Admin access required.",
+          });
+        }
+
+        if (error.message === "INVALID_ACCOUNT") {
+          return res.status(403).json({
+            success: false,
+            message: "This account cannot access the admin API.",
+          });
+        }
+
+        console.error("getFraudAlerts failed:", error);
+
+        return res.status(500).json({
+          success: false,
+          message: "Unable to load fraud alerts.",
+        });
+      }
+    },
+);
+
+/**
+     * Reviews an existing fraud alert.
+     *
+     * Body:
+     * {
+     *   "alertId": "transaction-document-id",
+     *   "reviewStatus": "confirmed_fraud",
+     *   "reviewNotes": "Reason for this decision"
+     * }
+     */
+exports.reviewFraudAlert = onRequest(
+    {maxInstances: 5},
+    async (req, res) => {
+      setOtpCors(req, res);
+
+      if (req.method === "OPTIONS") {
+        return res.status(204).send("");
+      }
+
+      if (req.method !== "POST") {
+        return res.status(405).json({
+          success: false,
+          message: "Only POST requests are allowed.",
+        });
+      }
+
+      try {
+        const reviewer = await requireAdminUser(req);
+        const body = req.body || {};
+
+        const alertId = body.alertId;
+        const reviewStatus = body.reviewStatus;
+        const reviewNotes = body.reviewNotes === undefined ?
+              "" :
+              body.reviewNotes;
+
+        if (
+          typeof alertId !== "string" ||
+              alertId.length < 1 ||
+              alertId.length > 200 ||
+              alertId.includes("/")
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid alert ID.",
+          });
+        }
+
+        if (
+          !FRAUD_REVIEW_STATUSES.includes(reviewStatus) ||
+              reviewStatus === "pending"
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Choose reviewed, dismissed, or confirmed_fraud.",
+          });
+        }
+
+        if (
+          typeof reviewNotes !== "string" ||
+              reviewNotes.length > 2000
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Review notes must be at most 2,000 characters.",
+          });
+        }
+
+        const alertRef = admin.firestore()
+            .collection("fraudAlerts")
+            .doc(alertId);
+
+        const result = await admin.firestore().runTransaction(
+            async (transaction) => {
+              const alertDoc = await transaction.get(alertRef);
+
+              if (!alertDoc.exists) {
+                return false;
+              }
+
+              transaction.update(alertRef, {
+                reviewStatus: reviewStatus,
+                reviewNotes: reviewNotes.trim(),
+                reviewedBy: {
+                  uid: reviewer.uid,
+                  email: reviewer.email,
+                },
+                reviewedAt: require("firebase-admin/firestore")
+                    .FieldValue.serverTimestamp(),
+              });
+
+              return true;
+            },
+        );
+
+        if (!result) {
+          return res.status(404).json({
+            success: false,
+            message: "Fraud alert not found.",
+          });
+        }
+
+        return res.status(200).json({
+          success: true,
+          message: "Fraud alert review saved.",
+          alertId: alertId,
+          reviewStatus: reviewStatus,
+        });
+      } catch (error) {
+        if (
+          error.message === "UNAUTHENTICATED" ||
+              error.code === "auth/argument-error" ||
+              error.code === "auth/id-token-expired" ||
+              error.code === "auth/invalid-id-token"
+        ) {
+          return res.status(401).json({
+            success: false,
+            message: "Authentication required.",
+          });
+        }
+
+        if (error.message === "ADMIN_REQUIRED") {
+          return res.status(403).json({
+            success: false,
+            message: "Admin access required.",
+          });
+        }
+
+        if (error.message === "INVALID_ACCOUNT") {
+          return res.status(403).json({
+            success: false,
+            message: "This account cannot access the admin API.",
+          });
+        }
+
+        console.error("reviewFraudAlert failed:", error);
+
+        return res.status(500).json({
+          success: false,
+          message: "Unable to save the fraud alert review.",
+        });
+      }
+    },
+);
+
+

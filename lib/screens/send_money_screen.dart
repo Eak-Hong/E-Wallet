@@ -48,6 +48,12 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
 
   double _balance = 0.0;
 
+    static const double _minimumTransfer = 1.0;
+    static const double _maximumTransfer = 50000.0;
+    static const double _dailyTransferLimit = 50000.0;
+
+    double _todaySentAmount = 0.0;
+
   // ============================================================
   // CONTROLLERS
   // ============================================================
@@ -96,6 +102,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     }
 
     _loadBalance();
+    _loadTodaySentAmount();
   }
 
   Future<void> _loadBalance() async {
@@ -111,6 +118,71 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
       _balance = balance;
     });
   }
+
+    Future<void> _loadTodaySentAmount() async {
+      final String userId = UserService.currentUserId;
+
+      if (userId.isEmpty) return;
+
+      try {
+        final DateTime cambodiaNow =
+            DateTime.now().toUtc().add(const Duration(hours: 7));
+
+        final DateTime startUtc = DateTime.utc(
+          cambodiaNow.year,
+          cambodiaNow.month,
+          cambodiaNow.day,
+        ).subtract(const Duration(hours: 7));
+
+        final DateTime endUtc =
+            startUtc.add(const Duration(days: 1));
+
+        final snapshot = await FirebaseFirestore.instance
+            .collection('transactions')
+            .where('userId', isEqualTo: userId)
+            .where(
+              'date',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(startUtc),
+            )
+            .where(
+              'date',
+              isLessThan: Timestamp.fromDate(endUtc),
+            )
+            .get();
+
+        double total = 0.0;
+
+        for (final doc in snapshot.docs) {
+          final data = doc.data();
+
+          if ((data['status'] ?? '').toString().toLowerCase() !=
+              'completed') {
+            continue;
+          }
+
+          if (data['type'] != 'Expense') continue;
+
+          final String title = (data['title'] ?? '').toString();
+
+          // Only outgoing transfers count toward the transfer limit.
+          if (!title.startsWith('Sent to')) continue;
+
+          final amount = data['amount'];
+
+          if (amount is num) {
+            total += amount.abs().toDouble();
+          }
+        }
+
+        if (!mounted) return;
+
+        setState(() {
+          _todaySentAmount = total;
+        });
+      } catch (e) {
+        debugPrint('LOAD TODAY SENT AMOUNT ERROR: $e');
+      }
+    }
 
   // ============================================================
   // DISPOSE
@@ -536,19 +608,17 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
       return;
     }
 
-    if (amount < 1) {
-      _showMessage(
-        AppText.get('minimum_transfer'),
-      );
-      return;
-    }
+      if (amount < _minimumTransfer) {
+        _showMessage(AppText.get('minimum_transfer'));
+        return;
+      }
 
-    if (amount > 5000) {
-      _showMessage(
-        AppText.get('maximum_transfer'),
-      );
-      return;
-    }
+      if (amount > _maximumTransfer) {
+        _showMessage(
+          AppText.get('maximum_transfer'),
+        );
+        return;
+      }
 
     // ----------------------------------------------------------
     // BALANCE
@@ -576,28 +646,27 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     }
 
     // ----------------------------------------------------------
-    // DAILY LIMIT
+    // DAILY TRANSFER LIMIT
     // ----------------------------------------------------------
 
-    final double todaySent =
-        _getTodaySentAmount();
+    await _loadTodaySentAmount();
 
-    const double dailyLimit = 5000;
+    if (!mounted) return;
 
     final double remainingDailyLimit =
-        dailyLimit - todaySent;
+        (_dailyTransferLimit - _todaySentAmount)
+            .clamp(0.0, _dailyTransferLimit)
+            .toDouble();
 
-    if (amount > remainingDailyLimit) {
-      _showMessage(
-        AppText.get(
-          'daily_send_limit',
-        ).replaceAll(
-          '{amount}',
-          '\$${remainingDailyLimit.toStringAsFixed(2)}',
-        ),
-      );
-      return;
-    }
+      if (amount > remainingDailyLimit) {
+        _showMessage(
+          AppText.get('daily_send_limit').replaceAll(
+            '{amount}',
+            '\$${remainingDailyLimit.toStringAsFixed(2)}',
+          ),
+        );
+        return;
+      }
 
     // ----------------------------------------------------------
     // REMAINING BALANCE
@@ -684,6 +753,9 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
         _isProcessing = false;
       });
 
+    await _loadBalance();
+    await _loadTodaySentAmount();
+
       _showMessage(
         AppText.get('transfer_failed'),
       );
@@ -698,6 +770,9 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     _showMessage(
       AppText.get('transfer_success'),
     );
+
+    await _loadBalance();
+    await _loadTodaySentAmount();
   }
 
   // ============================================================
@@ -1843,55 +1918,6 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
   }
 
   // ============================================================
-  // TODAY SENT AMOUNT
-  // ============================================================
-
-  double _getTodaySentAmount() {
-    double total = 0;
-
-    final DateTime now =
-        DateTime.now();
-
-    for (final transaction
-        in TransactionService.transactions) {
-      if (transaction['userId'] !=
-          UserService.currentUserId) {
-        continue;
-      }
-
-      if (transaction['type'] !=
-          'Expense') {
-        continue;
-      }
-
-      final String title =
-          transaction['title'].toString();
-
-      if (!title.startsWith('Sent to')) {
-        continue;
-      }
-
-      final dynamic date =
-          transaction['date'];
-
-      if (date is DateTime &&
-          date.year == now.year &&
-          date.month == now.month &&
-          date.day == now.day) {
-        final dynamic transactionAmount =
-            transaction['amount'];
-
-        if (transactionAmount is num) {
-          total +=
-              transactionAmount.abs().toDouble();
-        }
-      }
-    }
-
-    return total;
-  }
-
-  // ============================================================
   // INPUT DECORATION
   // ============================================================
 
@@ -1965,26 +1991,18 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
         final double balance =
             _balance;
 
-        final double todaySent =
-            _getTodaySentAmount();
+        final double todaySent = _todaySentAmount;
 
-        const double dailyLimit =
-            5000;
+        const double dailyLimit = _dailyTransferLimit;
 
         final double remainingLimit =
             (dailyLimit - todaySent)
-                .clamp(
-                  0,
-                  dailyLimit,
-                )
+                .clamp(0.0, dailyLimit)
                 .toDouble();
 
         final double progress =
             (todaySent / dailyLimit)
-                .clamp(
-                  0.0,
-                  1.0,
-                )
+                .clamp(0.0, 1.0)
                 .toDouble();
 
         return Scaffold(
@@ -2610,7 +2628,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                       Expanded(
                         child: Text(
                           '${AppText.get('minimum')} \$1.00 • '
-                          '${AppText.get('maximum')} \$5,000.00',
+                          '${AppText.get('maximum')} \$50,000.00',
                           style: appFont
                               .copyWith(
                             color:
@@ -2721,7 +2739,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                               ),
                             ),
                             Text(
-                              '\$${todaySent.toStringAsFixed(0)} / \$5,000',
+                              '\$${todaySent.toStringAsFixed(2)} / \$50,000',
                               style: appFont
                                   .copyWith(
                                 color:

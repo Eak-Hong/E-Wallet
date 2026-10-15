@@ -69,5 +69,21 @@
     "location": "asia-southeast1",
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
-  }
+  },
+    "emulators": {
+      "auth": {
+        "port": 9099
+      },
+      "functions": {
+        "port": 5001
+      },
+      "firestore": {
+        "port": 8080
+      },
+      "ui": {
+        "enabled": false,
+        "port": 4000
+      },
+      "singleProjectMode": true
+    }
 }

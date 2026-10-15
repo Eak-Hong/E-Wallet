@@ -1,3 +1,4 @@
+
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -6,23 +7,140 @@ class WalletService {
   static final FirebaseFirestore _firestore =
       FirebaseFirestore.instance;
 
+  static const double minimumAmount = 1.0;
+  static const double maximumTransactionAmount = 50000.0;
+  static const double dailyLimit = 50000.0;
+
+  static const Duration _cambodiaOffset = Duration(hours: 7);
+
+  // ============================================================
+  // CAMBODIA DATE HELPERS
+  // ============================================================
+
+  static DateTime _cambodiaNow() {
+    return DateTime.now().toUtc().add(_cambodiaOffset);
+  }
+
+  static String _todayKey() {
+    final DateTime now = _cambodiaNow();
+
+    final String month =
+        now.month.toString().padLeft(2, '0');
+    final String day =
+        now.day.toString().padLeft(2, '0');
+
+    return '${now.year}-$month-$day';
+  }
+
+  static DateTime _todayStartUtc() {
+    final DateTime now = _cambodiaNow();
+
+    return DateTime.utc(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(_cambodiaOffset);
+  }
+
+  static DateTime _tomorrowStartUtc() {
+    return _todayStartUtc().add(
+      const Duration(days: 1),
+    );
+  }
+
+  static bool _validAmount(double amount) {
+    return amount >= minimumAmount &&
+        amount <= maximumTransactionAmount;
+  }
+
+  // ============================================================
+  // GET TODAY'S COMPLETED TOTAL FROM FIRESTORE
+  //
+  // This also accounts for completed transactions that existed
+  // before daily wallet counters were introduced.
+  // ============================================================
+
+  static Future<double> _getTodayCompletedTotal({
+    required String userId,
+    required String operation,
+  }) async {
+    final QuerySnapshot<Map<String, dynamic>> snapshot =
+        await _firestore
+            .collection('transactions')
+            .where('userId', isEqualTo: userId)
+            .where(
+              'date',
+              isGreaterThanOrEqualTo:
+                  Timestamp.fromDate(_todayStartUtc()),
+            )
+            .where(
+              'date',
+              isLessThan:
+                  Timestamp.fromDate(_tomorrowStartUtc()),
+            )
+            .get();
+
+    double total = 0.0;
+
+    for (final doc in snapshot.docs) {
+      final Map<String, dynamic> data = doc.data();
+
+      final String status =
+          (data['status'] ?? '').toString().toLowerCase();
+
+      if (status != 'completed') {
+        continue;
+      }
+
+      final String title =
+          (data['title'] ?? '').toString();
+      final String type =
+          (data['type'] ?? '').toString().toLowerCase();
+
+      final double amount =
+          (data['amount'] as num?)?.toDouble() ?? 0.0;
+
+      bool matches = false;
+
+      switch (operation) {
+        case 'transfer':
+          matches = type == 'expense' &&
+              title.startsWith('Sent to');
+          break;
+
+        case 'addMoney':
+          matches = type == 'income' &&
+              title.startsWith('Add Money');
+          break;
+
+        case 'withdraw':
+          matches = type == 'expense' &&
+              title.startsWith('Withdraw Money');
+          break;
+      }
+
+      if (matches) {
+        total += amount.abs();
+      }
+    }
+
+    return total;
+  }
+
   // ============================================================
   // GET BALANCE
   // ============================================================
 
-  static Future<double> getBalance(
-    String userId,
-  ) async {
+  static Future<double> getBalance(String userId) async {
     if (userId.isEmpty) {
       return 0.0;
     }
 
     try {
-      final DocumentSnapshot<Map<String, dynamic>> walletDoc =
-          await _firestore
-              .collection('wallets')
-              .doc(userId)
-              .get();
+      final walletDoc = await _firestore
+          .collection('wallets')
+          .doc(userId)
+          .get();
 
       if (!walletDoc.exists || walletDoc.data() == null) {
         return 0.0;
@@ -37,7 +155,7 @@ class WalletService {
     }
   }
 
-  // ============================= ===============================
+  // ============================================================
   // GENERATE WALLET ID
   // Format: EW-123456
   // ============================================================
@@ -46,17 +164,12 @@ class WalletService {
     final random = Random();
 
     while (true) {
-      final int number =
-          100000 + random.nextInt(900000);
-
+      final int number = 100000 + random.nextInt(900000);
       final String walletId = 'EW-$number';
 
       final existing = await _firestore
           .collection('wallets')
-          .where(
-            'walletId',
-            isEqualTo: walletId,
-          )
+          .where('walletId', isEqualTo: walletId)
           .limit(1)
           .get();
 
@@ -70,39 +183,28 @@ class WalletService {
   // GET WALLET ID
   // ============================================================
 
-  static Future<String> getWalletId(
-    String userId,
-  ) async {
+  static Future<String> getWalletId(String userId) async {
     if (userId.isEmpty) {
       return '';
     }
 
     try {
-      final DocumentReference<Map<String, dynamic>> walletRef =
-          _firestore
-              .collection('wallets')
-              .doc(userId);
+      final walletRef =
+          _firestore.collection('wallets').doc(userId);
 
-      final DocumentSnapshot<Map<String, dynamic>> walletDoc =
-          await walletRef.get();
-
+      final walletDoc = await walletRef.get();
       final data = walletDoc.data();
 
-      // Existing wallet ID
       if (data != null &&
           data['walletId'] != null &&
           data['walletId'].toString().isNotEmpty) {
         return data['walletId'].toString();
       }
 
-      // Create new wallet ID
-      final String walletId =
-          await _generateWalletId();
+      final String walletId = await _generateWalletId();
 
       await walletRef.set(
-        {
-          'walletId': walletId,
-        },
+        {'walletId': walletId},
         SetOptions(merge: true),
       );
 
@@ -121,29 +223,46 @@ class WalletService {
     String userId,
     double amount,
   ) async {
-    if (userId.isEmpty || amount <= 0) {
+    if (userId.isEmpty || !_validAmount(amount)) {
       return false;
     }
 
     try {
-      final DocumentReference<Map<String, dynamic>> walletRef =
-          _firestore
-              .collection('wallets')
-              .doc(userId);
+      final double historyTotal =
+          await _getTodayCompletedTotal(
+        userId: userId,
+        operation: 'addMoney',
+      );
 
-      await _firestore.runTransaction(
+      final walletRef =
+          _firestore.collection('wallets').doc(userId);
+
+      final String today = _todayKey();
+
+      return await _firestore.runTransaction<bool>(
         (transaction) async {
-          final walletSnapshot =
-              await transaction.get(walletRef);
+          final snapshot = await transaction.get(walletRef);
 
-          double currentBalance = 0.0;
+          final Map<String, dynamic> data =
+              snapshot.data() ?? {};
 
-          if (walletSnapshot.exists &&
-              walletSnapshot.data() != null) {
-            currentBalance =
-                (walletSnapshot.data()!['balance'] as num?)
-                        ?.toDouble() ??
-                    0.0;
+          final double currentBalance =
+              (data['balance'] as num?)?.toDouble() ?? 0.0;
+
+          final double storedTotal =
+              data['addMoneyDailyDate'] == today
+                  ? (data['addMoneyDailyTotal'] as num?)
+                          ?.toDouble() ??
+                      0.0
+                  : 0.0;
+
+          final double todayTotal =
+              storedTotal > historyTotal
+                  ? storedTotal
+                  : historyTotal;
+
+          if (todayTotal + amount > dailyLimit) {
+            return false;
           }
 
           transaction.set(
@@ -151,15 +270,16 @@ class WalletService {
             {
               'balance': currentBalance + amount,
               'currency': 'USD',
-              'updatedAt':
-                  FieldValue.serverTimestamp(),
+              'addMoneyDailyDate': today,
+              'addMoneyDailyTotal': todayTotal + amount,
+              'updatedAt': FieldValue.serverTimestamp(),
             },
             SetOptions(merge: true),
           );
+
+          return true;
         },
       );
-
-      return true;
     } catch (e) {
       print('ADD MONEY ERROR: $e');
       return false;
@@ -177,87 +297,94 @@ class WalletService {
   ) async {
     if (senderId.isEmpty ||
         receiverId.isEmpty ||
-        amount <= 0) {
-      return false;
-    }
-
-    if (senderId == receiverId) {
+        !_validAmount(amount) ||
+        senderId == receiverId) {
       return false;
     }
 
     try {
-      final DocumentReference<Map<String, dynamic>> senderWallet =
-          _firestore
-              .collection('wallets')
-              .doc(senderId);
+      final double historyTotal =
+          await _getTodayCompletedTotal(
+        userId: senderId,
+        operation: 'transfer',
+      );
 
-      final DocumentReference<Map<String, dynamic>> receiverWallet =
-          _firestore
-              .collection('wallets')
-              .doc(receiverId);
+      final senderWallet =
+          _firestore.collection('wallets').doc(senderId);
 
-      final bool success =
-          await _firestore.runTransaction<bool>(
+      final receiverWallet =
+          _firestore.collection('wallets').doc(receiverId);
+
+      final String today = _todayKey();
+
+      return await _firestore.runTransaction<bool>(
         (transaction) async {
           final senderSnapshot =
-              await transaction.get(
-            senderWallet,
-          );
+              await transaction.get(senderWallet);
 
           final receiverSnapshot =
-              await transaction.get(
-            receiverWallet,
-          );
+              await transaction.get(receiverWallet);
 
           if (!senderSnapshot.exists ||
               !receiverSnapshot.exists) {
             return false;
           }
 
+          final Map<String, dynamic> senderData =
+              senderSnapshot.data() ?? {};
+
+          final Map<String, dynamic> receiverData =
+              receiverSnapshot.data() ?? {};
+
           final double senderBalance =
-              (senderSnapshot.data()?['balance']
-                          as num?)
-                      ?.toDouble() ??
+              (senderData['balance'] as num?)?.toDouble() ??
                   0.0;
 
           final double receiverBalance =
-              (receiverSnapshot.data()?['balance']
-                          as num?)
-                      ?.toDouble() ??
+              (receiverData['balance'] as num?)?.toDouble() ??
                   0.0;
 
-          // Not enough money
+          final double storedTotal =
+              senderData['transferDailyDate'] == today
+                  ? (senderData['transferDailyTotal'] as num?)
+                          ?.toDouble() ??
+                      0.0
+                  : 0.0;
+
+          final double todayTotal =
+              storedTotal > historyTotal
+                  ? storedTotal
+                  : historyTotal;
+
           if (senderBalance < amount) {
             return false;
           }
 
-          // Remove money from sender
+          if (todayTotal + amount > dailyLimit) {
+            return false;
+          }
+
           transaction.update(
             senderWallet,
             {
-              'balance':
-                  senderBalance - amount,
-              'updatedAt':
-                  FieldValue.serverTimestamp(),
+              'balance': senderBalance - amount,
+              'transferDailyDate': today,
+              'transferDailyTotal': todayTotal + amount,
+              'updatedAt': FieldValue.serverTimestamp(),
             },
           );
 
-          // Add money to receiver
           transaction.update(
             receiverWallet,
             {
-              'balance':
-                  receiverBalance + amount,
-              'updatedAt':
-                  FieldValue.serverTimestamp(),
+              'balance': receiverBalance + amount,
+              'updatedAt': FieldValue.serverTimestamp(),
             },
           );
 
           return true;
         },
       );
-
-      return success;
     } catch (e) {
       print('SEND MONEY ERROR: $e');
       return false;
@@ -272,54 +399,68 @@ class WalletService {
     String userId,
     double amount,
   ) async {
-    if (userId.isEmpty || amount <= 0) {
+    if (userId.isEmpty || !_validAmount(amount)) {
       return false;
     }
 
     try {
-      final DocumentReference<Map<String, dynamic>> walletRef =
-          _firestore
-              .collection('wallets')
-              .doc(userId);
+      final double historyTotal =
+          await _getTodayCompletedTotal(
+        userId: userId,
+        operation: 'withdraw',
+      );
 
-      final bool success =
-          await _firestore.runTransaction<bool>(
+      final walletRef =
+          _firestore.collection('wallets').doc(userId);
+
+      final String today = _todayKey();
+
+      return await _firestore.runTransaction<bool>(
         (transaction) async {
-          final walletSnapshot =
-              await transaction.get(walletRef);
+          final snapshot = await transaction.get(walletRef);
 
-          if (!walletSnapshot.exists ||
-              walletSnapshot.data() == null) {
+          if (!snapshot.exists || snapshot.data() == null) {
             return false;
           }
 
-          final double currentBalance =
-              (walletSnapshot.data()!['balance']
-                          as num?)
-                      ?.toDouble() ??
-                  0.0;
+          final Map<String, dynamic> data = snapshot.data()!;
 
-          // Not enough money
+          final double currentBalance =
+              (data['balance'] as num?)?.toDouble() ?? 0.0;
+
+          final double storedTotal =
+              data['withdrawDailyDate'] == today
+                  ? (data['withdrawDailyTotal'] as num?)
+                          ?.toDouble() ??
+                      0.0
+                  : 0.0;
+
+          final double todayTotal =
+              storedTotal > historyTotal
+                  ? storedTotal
+                  : historyTotal;
+
           if (currentBalance < amount) {
             return false;
           }
 
-          // Remove money from wallet
+          if (todayTotal + amount > dailyLimit) {
+            return false;
+          }
+
           transaction.update(
             walletRef,
             {
-              'balance':
-                  currentBalance - amount,
-              'updatedAt':
-                  FieldValue.serverTimestamp(),
+              'balance': currentBalance - amount,
+              'withdrawDailyDate': today,
+              'withdrawDailyTotal': todayTotal + amount,
+              'updatedAt': FieldValue.serverTimestamp(),
             },
           );
 
           return true;
         },
       );
-
-      return success;
     } catch (e) {
       print('WITHDRAW MONEY ERROR: $e');
       return false;
@@ -330,41 +471,32 @@ class WalletService {
   // CREATE WALLET
   // ============================================================
 
-  static Future<void> createWallet(
-    String userId,
-  ) async {
+  static Future<void> createWallet(String userId) async {
     if (userId.isEmpty) {
       return;
     }
 
     try {
-      final DocumentReference<Map<String, dynamic>> walletRef =
-          _firestore
-              .collection('wallets')
-              .doc(userId);
+      final walletRef =
+          _firestore.collection('wallets').doc(userId);
 
-      final DocumentSnapshot<Map<String, dynamic>> walletDoc =
-          await walletRef.get();
-
+      final walletDoc = await walletRef.get();
       final data = walletDoc.data();
 
-      // Keep existing wallet ID
       if (data != null &&
           data['walletId'] != null &&
           data['walletId'].toString().isNotEmpty) {
         return;
       }
 
-      final String walletId =
-          await _generateWalletId();
+      final String walletId = await _generateWalletId();
 
       await walletRef.set(
         {
           'walletId': walletId,
           'balance': data?['balance'] ?? 0.0,
           'currency': data?['currency'] ?? 'USD',
-          'updatedAt':
-              FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
         },
         SetOptions(merge: true),
       );

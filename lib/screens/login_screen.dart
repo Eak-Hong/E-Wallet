@@ -6,7 +6,10 @@ import 'package:onesignal_flutter/onesignal_flutter.dart';
 import 'package:flutter/foundation.dart';
 import '../services/onesignal_web_service.dart';
 import '../services/session_service.dart';
-
+import 'admin_dashboard_screen.dart';
+import '../services/admin_service.dart';
+import 'package:firebase_core/firebase_core.dart';
+import '../services/session_monitor.dart';
 import 'register_screen.dart';
 import 'dashboard_screen.dart';
 import 'email_otp_screen.dart';
@@ -26,17 +29,14 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final TextEditingController emailController =
-      TextEditingController();
+  final TextEditingController emailController = TextEditingController();
 
-  final TextEditingController passwordController =
-      TextEditingController();
+  final TextEditingController passwordController = TextEditingController();
 
   bool hidePassword = true;
 
   TextStyle get appFont {
-    final language =
-        LanguageService.languageNotifier.value;
+    final language = LanguageService.languageNotifier.value;
 
     switch (language) {
       case 'Khmer':
@@ -66,16 +66,14 @@ class _LoginScreenState extends State<LoginScreen> {
       context: context,
       builder: (dialogContext) {
         return ValueListenableBuilder<String>(
-          valueListenable:
-              LanguageService.languageNotifier,
+          valueListenable: LanguageService.languageNotifier,
           builder: (context, language, child) {
             final theme = Theme.of(context);
             final colors = theme.colorScheme;
 
             return AlertDialog(
               shape: RoundedRectangleBorder(
-                borderRadius:
-                    BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(24),
               ),
               title: Text(
                 AppText.get('choose_language'),
@@ -92,24 +90,21 @@ class _LoginScreenState extends State<LoginScreen> {
                     flag: '🇬🇧',
                     title: 'English',
                     language: 'English',
-                    selected:
-                        language == 'English',
+                    selected: language == 'English',
                   ),
                   _languageOption(
                     context: dialogContext,
                     flag: '🇰🇭',
                     title: 'ភាសាខ្មែរ',
                     language: 'Khmer',
-                    selected:
-                        language == 'Khmer',
+                    selected: language == 'Khmer',
                   ),
                   _languageOption(
                     context: dialogContext,
                     flag: '🇨🇳',
                     title: '中文',
                     language: 'Chinese',
-                    selected:
-                        language == 'Chinese',
+                    selected: language == 'Chinese',
                   ),
                 ],
               ),
@@ -127,49 +122,32 @@ class _LoginScreenState extends State<LoginScreen> {
     required String language,
     required bool selected,
   }) {
-    final colors =
-        Theme.of(context).colorScheme;
+    final colors = Theme.of(context).colorScheme;
 
     TextStyle titleFont;
 
     if (language == 'Khmer') {
-      titleFont =
-          GoogleFonts.notoSansKhmer();
+      titleFont = GoogleFonts.notoSansKhmer();
     } else if (language == 'Chinese') {
-      titleFont =
-          GoogleFonts.notoSansSc();
+      titleFont = GoogleFonts.notoSansSc();
     } else {
-      titleFont =
-          GoogleFonts.notoSans();
+      titleFont = GoogleFonts.notoSans();
     }
 
     return Container(
-      margin:
-          const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
         color: selected
-            ? colors.primary
-                .withValues(alpha: 0.10)
+            ? colors.primary.withValues(alpha: 0.10)
             : colors.surface,
-        borderRadius:
-            BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: selected
-              ? colors.primary
-              : colors.outlineVariant,
+          color: selected ? colors.primary : colors.outlineVariant,
         ),
       ),
       child: ListTile(
-        shape: RoundedRectangleBorder(
-          borderRadius:
-              BorderRadius.circular(16),
-        ),
-        leading: Text(
-          flag,
-          style: const TextStyle(
-            fontSize: 25,
-          ),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        leading: Text(flag, style: const TextStyle(fontSize: 25)),
         title: Text(
           title,
           style: titleFont.copyWith(
@@ -178,15 +156,10 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
         trailing: selected
-            ? Icon(
-                Icons.check_circle,
-                color: colors.primary,
-              )
+            ? Icon(Icons.check_circle, color: colors.primary)
             : null,
         onTap: () {
-          LanguageService.setDefaultLanguage(
-            language,
-          );
+          LanguageService.setDefaultLanguage(language);
 
           Navigator.pop(context);
         },
@@ -198,13 +171,8 @@ class _LoginScreenState extends State<LoginScreen> {
   // DARK MODE
   // ============================================================
 
-  void _toggleDarkMode(
-    bool currentValue,
-  ) {
-    SettingsService.setDarkModeEnabled(
-      'guest',
-      !currentValue,
-    );
+  void _toggleDarkMode(bool currentValue) {
+    SettingsService.setDarkModeEnabled('guest', !currentValue);
   }
 
   // ============================================================
@@ -212,14 +180,11 @@ class _LoginScreenState extends State<LoginScreen> {
   // ============================================================
 
   Future<void> _login() async {
-    final String email =
-        emailController.text.trim();
+    final String email = emailController.text.trim();
 
-    final String password =
-        passwordController.text.trim();
+    final String password = passwordController.text.trim();
 
-    final messenger =
-        ScaffoldMessenger.of(context);
+    final messenger = ScaffoldMessenger.of(context);
 
     // ==========================================================
     // VALIDATE INPUT
@@ -228,19 +193,13 @@ class _LoginScreenState extends State<LoginScreen> {
     if (email.isEmpty || password.isEmpty) {
       messenger.showSnackBar(
         SnackBar(
-          behavior:
-              SnackBarBehavior.floating,
-          margin:
-              const EdgeInsets.all(16),
-          shape:
-              RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(14),
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.all(16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
           ),
           content: Text(
-            AppText.get(
-              'please_enter_email_password',
-            ),
+            AppText.get('please_enter_email_password'),
             style: appFont,
           ),
         ),
@@ -254,63 +213,55 @@ class _LoginScreenState extends State<LoginScreen> {
       // FIREBASE AUTHENTICATION
       // ========================================================
 
-      final UserCredential
-          userCredential =
-          await FirebaseAuth.instance
-              .signInWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
+      final UserCredential userCredential = await FirebaseAuth.instance
+          .signInWithEmailAndPassword(email: email, password: password);
 
-      final User? firebaseUser =
-          userCredential.user;
+      final User? firebaseUser = userCredential.user;
 
       if (firebaseUser == null) {
-        throw Exception(
-          'User not found.',
-        );
+        throw Exception('User not found.');
       }
 
-      final String userId =
-          firebaseUser.uid;
+      final String userId = firebaseUser.uid;
+
+      debugPrint('========== LOGIN DEBUG ==========');
+      debugPrint('Firebase project: ${Firebase.app().options.projectId}');
+      debugPrint('Login email: ${firebaseUser.email}');
+      debugPrint('Login UID: $userId');
+      debugPrint(
+        'Auth emulator: ${FirebaseAuth.instance.app.options.projectId}',
+      );
 
       // ========================================================
       // GET USER PROFILE FROM FIRESTORE
       // ========================================================
 
-      final DocumentSnapshot<
-          Map<String, dynamic>> userDoc =
-          await FirebaseFirestore
-              .instance
+      final DocumentSnapshot<Map<String, dynamic>> userDoc =
+          await FirebaseFirestore.instance
               .collection('users')
               .doc(userId)
               .get();
 
-      if (!userDoc.exists ||
-          userDoc.data() == null) {
-        await FirebaseAuth.instance
-            .signOut();
+      debugPrint('Firestore profile exists: ${userDoc.exists}');
+      debugPrint('Firestore document path: users/$userId');
+      debugPrint('Firestore profile data: ${userDoc.data()}');
+
+      if (!userDoc.exists || userDoc.data() == null) {
+        await FirebaseAuth.instance.signOut();
 
         if (!mounted) return;
 
         messenger.showSnackBar(
           SnackBar(
-            behavior:
-                SnackBarBehavior.floating,
-            margin:
-                const EdgeInsets.all(16),
-            backgroundColor:
-                Colors.red.shade600,
-            shape:
-                RoundedRectangleBorder(
-              borderRadius:
-                  BorderRadius.circular(14),
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.all(16),
+            backgroundColor: Colors.red.shade600,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
             ),
             content: Text(
               'User profile not found.',
-              style: appFont.copyWith(
-                color: Colors.white,
-              ),
+              style: appFont.copyWith(color: Colors.white),
             ),
           ),
         );
@@ -318,8 +269,7 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
-      final Map<String, dynamic> data =
-          userDoc.data()!;
+      final Map<String, dynamic> data = userDoc.data()!;
 
       // ========================================================
       // SET CURRENT USER
@@ -327,12 +277,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
       UserService.setCurrentUser(
         userId: userId,
-        userName:
-            data['fullName'] ?? '',
-        email:
-            data['email'] ?? email,
-        phone:
-            data['phone'] ?? '',
+        userName: data['fullName'] ?? '',
+        email: data['email'] ?? email,
+        phone: data['phone'] ?? '',
         password: password,
       );
 
@@ -340,53 +287,40 @@ class _LoginScreenState extends State<LoginScreen> {
       // LOAD USER LANGUAGE
       // ========================================================
 
-      await LanguageService
-          .loadUserLanguage(
-        userId,
-      );
+      await LanguageService.loadUserLanguage(userId);
 
       // ========================================================
       // LOAD USER SETTINGS
       // ========================================================
 
-      await SettingsService
-          .loadUserSettings(
-        userId,
-      );
+      await SettingsService.loadUserSettings(userId);
 
       // ========================================================
       // CHECK TWO-FACTOR AUTHENTICATION
       // ========================================================
 
-      final bool twoFactorEnabled =
-          SettingsService
-              .isTwoFactorEnabled(
-        userId,
-      );
+      final bool twoFactorEnabled = SettingsService.isTwoFactorEnabled(userId);
 
       // ========================================================
       // 2FA ENABLED
       // ========================================================
 
-     if (twoFactorEnabled) {
-      // Do not allow a pending OTP login to reuse an old
-      // locally verified session.
-      await SessionService.clearLocalSession(userId);
+      if (twoFactorEnabled) {
+        // Do not allow a pending OTP login to reuse an old
+        // locally verified session.
+        await SessionService.clearLocalSession(userId);
 
         // ------------------------------------------------------
         // GENERATE OTP
         // ------------------------------------------------------
 
-        final String? generatedOtp =
-            await EmailOtpService.generateOtp(
+        final String? generatedOtp = await EmailOtpService.generateOtp(
           userId: userId,
           email: firebaseUser.email ?? email,
         );
 
         if (generatedOtp == null) {
-          throw Exception(
-            'Failed to generate verification code.',
-          );
+          throw Exception('Failed to generate verification code.');
         }
 
         if (!mounted) return;
@@ -409,133 +343,126 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
-        // 2FA DISABLED
-        // → CREATE SESSION AND CONNECT NOTIFICATIONS
+      // 2FA DISABLED
+      // → CREATE SESSION AND CONNECT NOTIFICATIONS
 
-        await SessionService.createSession(userId);
+      await SessionService.createSession(userId);
 
-        try {
-          if (kIsWeb) {
-            await OneSignalWebService.login(userId);
-          } else {
-            OneSignal.login(userId);
-          }
-        } catch (e) {
-          debugPrint('OneSignal login skipped: $e');
+      // Start monitoring this login session.
+      final sessionToken = await SessionService.getLocalToken(userId);
+
+      if (sessionToken == null || sessionToken.isEmpty) {
+        throw StateError('Session token was not saved.');
+      }
+
+      await SessionMonitor.start(
+        userId: userId,
+        token: sessionToken,
+        onSessionReplaced: () {
+          if (!mounted) return;
+
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+            (route) => false,
+          );
+        },
+      );
+
+      try {
+        if (kIsWeb) {
+          await OneSignalWebService.login(userId);
+        } else {
+          OneSignal.login(userId);
         }
+      } catch (e) {
+        debugPrint('OneSignal login skipped: $e');
+      }
 
-        try {
-          await FcmService.saveToken(userId: userId);
-        } catch (e) {
-          debugPrint('FCM token save skipped: $e');
-        }
+      try {
+        await FcmService.saveToken(userId: userId);
+      } catch (e) {
+        debugPrint('FCM token save skipped: $e');
+      }
 
-        if (!mounted) return;
+      if (!mounted) return;
+
+      final bool isAdmin = await AdminService.isCurrentUserAdmin();
+
+      if (!mounted) return;
 
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (context) =>
-              const DashboardScreen(),
+          builder: (_) =>
+              isAdmin ? const AdminDashboardScreen() : const DashboardScreen(),
         ),
       );
     }
-
     // ==========================================================
     // FIREBASE AUTH ERROR
     // ==========================================================
-
     on FirebaseAuthException catch (e) {
       String message;
 
       switch (e.code) {
         case 'user-not-found':
-          message = AppText.get(
-            'invalid_email_password',
-          );
+          message = AppText.get('invalid_email_password');
           break;
 
         case 'wrong-password':
         case 'invalid-credential':
-          message = AppText.get(
-            'invalid_email_password',
-          );
+          message = AppText.get('invalid_email_password');
           break;
 
         case 'invalid-email':
-          message =
-              'Invalid email address.';
+          message = 'Invalid email address.';
           break;
 
         case 'user-disabled':
-          message =
-              'This account has been disabled.';
+          message = 'This account has been disabled.';
           break;
 
         case 'too-many-requests':
-          message =
-              'Too many attempts. Please try again later.';
+          message = 'Too many attempts. Please try again later.';
           break;
 
         default:
-          message =
-              e.message ?? 'Login failed.';
+          message = e.message ?? 'Login failed.';
       }
 
       if (!mounted) return;
 
       messenger.showSnackBar(
         SnackBar(
-          behavior:
-              SnackBarBehavior.floating,
-          margin:
-              const EdgeInsets.all(16),
-          backgroundColor:
-              Colors.red.shade600,
-          shape:
-              RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(14),
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.all(16),
+          backgroundColor: Colors.red.shade600,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
           ),
-          content: Text(
-            message,
-            style: appFont.copyWith(
-              color: Colors.white,
-            ),
-          ),
+          content: Text(message, style: appFont.copyWith(color: Colors.white)),
         ),
       );
     }
-
     // ==========================================================
     // OTHER ERROR
     // ==========================================================
-
     catch (e) {
-      debugPrint(
-        'LOGIN ERROR: $e',
-      );
+      debugPrint('LOGIN ERROR: $e');
 
       if (!mounted) return;
 
       messenger.showSnackBar(
         SnackBar(
-          behavior:
-              SnackBarBehavior.floating,
-          margin:
-              const EdgeInsets.all(16),
-          backgroundColor:
-              Colors.red.shade600,
-          shape:
-              RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(14),
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.all(16),
+          backgroundColor: Colors.red.shade600,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
           ),
           content: Text(
             'Something went wrong. Please try again.',
-            style: appFont.copyWith(
-              color: Colors.white,
-            ),
+            style: appFont.copyWith(color: Colors.white),
           ),
         ),
       );
@@ -558,65 +485,37 @@ class _LoginScreenState extends State<LoginScreen> {
     TextInputAction? textInputAction,
     VoidCallback? onSubmitted,
   }) {
-    final colors =
-        Theme.of(context).colorScheme;
+    final colors = Theme.of(context).colorScheme;
 
     return TextField(
       controller: controller,
       obscureText: obscureText,
       keyboardType: keyboardType,
       textInputAction: textInputAction,
-      onSubmitted:
-          onSubmitted == null
-              ? null
-              : (_) => onSubmitted(),
-      style: appFont.copyWith(
-        color: colors.onSurface,
-        fontSize: 15,
-      ),
+      onSubmitted: onSubmitted == null ? null : (_) => onSubmitted(),
+      style: appFont.copyWith(color: colors.onSurface, fontSize: 15),
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        labelStyle: appFont.copyWith(
-          color:
-              colors.onSurfaceVariant,
-        ),
+        labelStyle: appFont.copyWith(color: colors.onSurfaceVariant),
         hintStyle: appFont.copyWith(
-          color: colors
-              .onSurfaceVariant
-              .withValues(alpha: 0.65),
+          color: colors.onSurfaceVariant.withValues(alpha: 0.65),
         ),
-        prefixIcon: Icon(
-          icon,
-          color: colors.primary,
-        ),
+        prefixIcon: Icon(icon, color: colors.primary),
         suffixIcon: suffixIcon,
         filled: true,
-        fillColor: colors
-            .surfaceContainerHighest
-            .withValues(alpha: 0.45),
+        fillColor: colors.surfaceContainerHighest.withValues(alpha: 0.45),
         border: OutlineInputBorder(
-          borderRadius:
-              BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide.none,
         ),
-        enabledBorder:
-            OutlineInputBorder(
-          borderRadius:
-              BorderRadius.circular(16),
-          borderSide: BorderSide(
-            color:
-                colors.outlineVariant,
-          ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: colors.outlineVariant),
         ),
-        focusedBorder:
-            OutlineInputBorder(
-          borderRadius:
-              BorderRadius.circular(16),
-          borderSide: BorderSide(
-            color: colors.primary,
-            width: 2,
-          ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: colors.primary, width: 2),
         ),
       ),
     );
@@ -629,181 +528,106 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String>(
-      valueListenable:
-          LanguageService.languageNotifier,
-      builder:
-          (context, language, child) {
+      valueListenable: LanguageService.languageNotifier,
+      builder: (context, language, child) {
         return ValueListenableBuilder<bool>(
-          valueListenable:
-              SettingsService
-                  .darkModeNotifier,
-          builder:
-              (context, isDarkMode, child) {
-            final theme =
-                Theme.of(context);
+          valueListenable: SettingsService.darkModeNotifier,
+          builder: (context, isDarkMode, child) {
+            final theme = Theme.of(context);
 
-            final colors =
-                theme.colorScheme;
+            final colors = theme.colorScheme;
 
             return Scaffold(
-              backgroundColor:
-                  colors.surface,
+              backgroundColor: colors.surface,
               body: Stack(
                 children: [
                   // ==================================================
                   // TOP GRADIENT
                   // ==================================================
-
                   Positioned(
                     top: 0,
                     left: 0,
                     right: 0,
                     child: Container(
                       height: 260,
-                      decoration:
-                          BoxDecoration(
-                        gradient:
-                            LinearGradient(
-                          begin:
-                              Alignment.topLeft,
-                          end:
-                              Alignment
-                                  .bottomRight,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
                           colors: [
                             colors.primary,
-                            Colors.indigo
-                                .shade400,
-                            Colors.purple
-                                .shade400,
+                            Colors.indigo.shade400,
+                            Colors.purple.shade400,
                           ],
                         ),
-                        borderRadius:
-                            const BorderRadius
-                                .only(
-                          bottomLeft:
-                              Radius
-                                  .circular(
-                            70,
-                          ),
-                          bottomRight:
-                              Radius
-                                  .circular(
-                            70,
-                          ),
+                        borderRadius: const BorderRadius.only(
+                          bottomLeft: Radius.circular(70),
+                          bottomRight: Radius.circular(70),
                         ),
                       ),
                     ),
                   ),
 
                   SafeArea(
-                    child:
-                        SingleChildScrollView(
-                      padding:
-                          const EdgeInsets
-                              .fromLTRB(
-                        20,
-                        16,
-                        20,
-                        30,
-                      ),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 30),
                       child: Center(
-                        child:
-                            ConstrainedBox(
-                          constraints:
-                              const BoxConstraints(
-                            maxWidth: 470,
-                          ),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 470),
                           child: Column(
                             children: [
                               // ==================================================
                               // TOP BAR
                               // ==================================================
-
                               Row(
                                 mainAxisAlignment:
-                                    MainAxisAlignment
-                                        .spaceBetween,
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
                                   Container(
-                                    decoration:
-                                        BoxDecoration(
-                                      color: Colors
-                                          .white
-                                          .withValues(
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(
                                         alpha: 0.16,
                                       ),
-                                      borderRadius:
-                                          BorderRadius
-                                              .circular(
-                                        14,
-                                      ),
+                                      borderRadius: BorderRadius.circular(14),
                                     ),
-                                    child:
-                                        IconButton(
-                                      tooltip:
-                                          isDarkMode
-                                              ? 'Light Mode'
-                                              : 'Dark Mode',
-                                      onPressed:
-                                          () {
-                                        _toggleDarkMode(
-                                          isDarkMode,
-                                        );
+                                    child: IconButton(
+                                      tooltip: isDarkMode
+                                          ? 'Light Mode'
+                                          : 'Dark Mode',
+                                      onPressed: () {
+                                        _toggleDarkMode(isDarkMode);
                                       },
-                                      icon:
-                                          Icon(
+                                      icon: Icon(
                                         isDarkMode
-                                            ? Icons
-                                                .light_mode
-                                            : Icons
-                                                .dark_mode,
-                                        color:
-                                            Colors.white,
+                                            ? Icons.light_mode
+                                            : Icons.dark_mode,
+                                        color: Colors.white,
                                       ),
                                     ),
                                   ),
 
                                   Container(
-                                    decoration:
-                                        BoxDecoration(
-                                      color: Colors
-                                          .white
-                                          .withValues(
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(
                                         alpha: 0.16,
                                       ),
-                                      borderRadius:
-                                          BorderRadius
-                                              .circular(
-                                        14,
-                                      ),
+                                      borderRadius: BorderRadius.circular(14),
                                     ),
-                                    child:
-                                        TextButton
-                                            .icon(
-                                      onPressed:
-                                          _showLanguageDialog,
-                                      icon:
-                                          const Icon(
-                                        Icons
-                                            .language,
-                                        color:
-                                            Colors.white,
+                                    child: TextButton.icon(
+                                      onPressed: _showLanguageDialog,
+                                      icon: const Icon(
+                                        Icons.language,
+                                        color: Colors.white,
                                       ),
-                                      label:
-                                          Text(
-                                        language ==
-                                                'Khmer'
+                                      label: Text(
+                                        language == 'Khmer'
                                             ? 'ភាសាខ្មែរ'
-                                            : language ==
-                                                    'Chinese'
-                                                ? '中文'
-                                                : 'English',
-                                        style:
-                                            appFont.copyWith(
-                                          color:
-                                              Colors.white,
-                                          fontWeight:
-                                              FontWeight.w600,
+                                            : language == 'Chinese'
+                                            ? '中文'
+                                            : 'English',
+                                        style: appFont.copyWith(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w600,
                                         ),
                                       ),
                                     ),
@@ -811,41 +635,24 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ],
                               ),
 
-                              const SizedBox(
-                                height: 35,
-                              ),
+                              const SizedBox(height: 35),
 
                               // ==================================================
                               // LOGO
                               // ==================================================
-
                               Container(
                                 width: 88,
                                 height: 88,
-                                decoration:
-                                    BoxDecoration(
-                                  color:
-                                      Colors.white,
-                                  borderRadius:
-                                      BorderRadius
-                                          .circular(
-                                    28,
-                                  ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(28),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors
-                                          .black
-                                          .withValues(
-                                        alpha:
-                                            0.18,
+                                      color: Colors.black.withValues(
+                                        alpha: 0.18,
                                       ),
-                                      blurRadius:
-                                          25,
-                                      offset:
-                                          const Offset(
-                                        0,
-                                        10,
-                                      ),
+                                      blurRadius: 25,
+                                      offset: const Offset(0, 10),
                                     ),
                                   ],
                                 ),
@@ -858,449 +665,264 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ),
 
-                              const SizedBox(
-                                height: 18,
-                              ),
+                              const SizedBox(height: 18),
 
                               Text(
                                 'E-WALLET',
-                                style:
-                                    appFont.copyWith(
-                                  color:
-                                      Colors.white,
+                                style: appFont.copyWith(
+                                  color: Colors.white,
                                   fontSize: 29,
-                                  fontWeight:
-                                      FontWeight.w900,
-                                  letterSpacing:
-                                      1.2,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 1.2,
                                 ),
                               ),
 
-                              const SizedBox(
-                                height: 7,
-                              ),
+                              const SizedBox(height: 7),
 
                               Text(
-                                AppText.get(
-                                  'welcome_back',
-                                ),
-                                textAlign:
-                                    TextAlign
-                                        .center,
-                                style:
-                                    appFont.copyWith(
-                                  color: Colors
-                                      .white
-                                      .withValues(
-                                    alpha: 0.90,
-                                  ),
+                                AppText.get('welcome_back'),
+                                textAlign: TextAlign.center,
+                                style: appFont.copyWith(
+                                  color: Colors.white.withValues(alpha: 0.90),
                                   fontSize: 16,
                                 ),
                               ),
 
-                              const SizedBox(
-                                height: 45,
-                              ),
+                              const SizedBox(height: 45),
 
                               // ==================================================
                               // LOGIN CARD
                               // ==================================================
-
                               Container(
-                                padding:
-                                    const EdgeInsets
-                                        .all(24),
-                                decoration:
-                                    BoxDecoration(
-                                  color:
-                                      colors.surface,
-                                  borderRadius:
-                                      BorderRadius
-                                          .circular(
-                                    28,
-                                  ),
+                                padding: const EdgeInsets.all(24),
+                                decoration: BoxDecoration(
+                                  color: colors.surface,
+                                  borderRadius: BorderRadius.circular(28),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors
-                                          .black
-                                          .withValues(
-                                        alpha:
-                                            isDarkMode
-                                                ? 0.25
-                                                : 0.10,
+                                      color: Colors.black.withValues(
+                                        alpha: isDarkMode ? 0.25 : 0.10,
                                       ),
-                                      blurRadius:
-                                          30,
-                                      offset:
-                                          const Offset(
-                                        0,
-                                        12,
-                                      ),
+                                      blurRadius: 30,
+                                      offset: const Offset(0, 12),
                                     ),
                                   ],
                                 ),
                                 child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment
-                                          .start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     // ==========================================
                                     // TITLE
                                     // ==========================================
-
                                     Text(
-                                      AppText.get(
-                                        'login',
-                                      ),
-                                      style:
-                                          appFont.copyWith(
-                                        color: colors
-                                            .onSurface,
+                                      AppText.get('login'),
+                                      style: appFont.copyWith(
+                                        color: colors.onSurface,
                                         fontSize: 25,
-                                        fontWeight:
-                                            FontWeight
-                                                .bold,
+                                        fontWeight: FontWeight.bold,
                                       ),
                                     ),
 
-                                    const SizedBox(
-                                      height: 6,
-                                    ),
+                                    const SizedBox(height: 6),
 
                                     Text(
-                                      AppText.get(
-                                        'welcome_back',
-                                      ),
-                                      style:
-                                          appFont.copyWith(
-                                        color: colors
-                                            .onSurfaceVariant,
+                                      AppText.get('welcome_back'),
+                                      style: appFont.copyWith(
+                                        color: colors.onSurfaceVariant,
                                         fontSize: 14,
                                       ),
                                     ),
 
-                                    const SizedBox(
-                                      height: 24,
-                                    ),
+                                    const SizedBox(height: 24),
 
                                     // ==========================================
                                     // EMAIL
                                     // ==========================================
-
                                     _inputField(
-                                      context:
-                                          context,
-                                      controller:
-                                          emailController,
-                                      label:
-                                          AppText.get(
-                                        'email',
-                                      ),
-                                      hint:
-                                          AppText.get(
-                                        'enter_email',
-                                      ),
-                                      icon:
-                                          Icons
-                                              .email_outlined,
-                                      keyboardType:
-                                          TextInputType
-                                              .emailAddress,
-                                      textInputAction:
-                                          TextInputAction
-                                              .next,
+                                      context: context,
+                                      controller: emailController,
+                                      label: AppText.get('email'),
+                                      hint: AppText.get('enter_email'),
+                                      icon: Icons.email_outlined,
+                                      keyboardType: TextInputType.emailAddress,
+                                      textInputAction: TextInputAction.next,
                                     ),
 
-                                    const SizedBox(
-                                      height: 16,
-                                    ),
+                                    const SizedBox(height: 16),
 
                                     // ==========================================
                                     // PASSWORD
                                     // ==========================================
-
                                     _inputField(
-                                      context:
-                                          context,
-                                      controller:
-                                          passwordController,
-                                      label:
-                                          AppText.get(
-                                        'password',
-                                      ),
-                                      hint:
-                                          AppText.get(
-                                        'enter_password',
-                                      ),
-                                      icon:
-                                          Icons
-                                              .lock_outline_rounded,
-                                      obscureText:
-                                          hidePassword,
-                                      textInputAction:
-                                          TextInputAction
-                                              .done,
-                                      onSubmitted:
-                                          _login,
-                                      suffixIcon:
-                                          IconButton(
-                                        icon:
-                                            Icon(
+                                      context: context,
+                                      controller: passwordController,
+                                      label: AppText.get('password'),
+                                      hint: AppText.get('enter_password'),
+                                      icon: Icons.lock_outline_rounded,
+                                      obscureText: hidePassword,
+                                      textInputAction: TextInputAction.done,
+                                      onSubmitted: _login,
+                                      suffixIcon: IconButton(
+                                        icon: Icon(
                                           hidePassword
-                                              ? Icons
-                                                  .visibility_outlined
-                                              : Icons
-                                                  .visibility_off_outlined,
-                                          color: colors
-                                              .onSurfaceVariant,
+                                              ? Icons.visibility_outlined
+                                              : Icons.visibility_off_outlined,
+                                          color: colors.onSurfaceVariant,
                                         ),
-                                        onPressed:
-                                            () {
-                                          setState(
-                                            () {
-                                              hidePassword =
-                                                  !hidePassword;
-                                            },
-                                          );
+                                        onPressed: () {
+                                          setState(() {
+                                            hidePassword = !hidePassword;
+                                          });
                                         },
                                       ),
                                     ),
 
-                                    const SizedBox(
-                                      height: 25,
-                                    ),
+                                    const SizedBox(height: 25),
 
                                     // ==========================================
                                     // LOGIN BUTTON
                                     // ==========================================
-
                                     SizedBox(
-                                      width:
-                                          double.infinity,
+                                      width: double.infinity,
                                       height: 54,
-                                      child:
-                                          DecoratedBox(
-                                        decoration:
-                                            BoxDecoration(
-                                          gradient:
-                                              LinearGradient(
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
                                             colors: [
-                                              colors
-                                                  .primary,
-                                              Colors
-                                                  .indigo
-                                                  .shade400,
+                                              colors.primary,
+                                              Colors.indigo.shade400,
                                             ],
                                           ),
-                                          borderRadius:
-                                              BorderRadius
-                                                  .circular(
+                                          borderRadius: BorderRadius.circular(
                                             16,
                                           ),
                                           boxShadow: [
                                             BoxShadow(
-                                              color: colors
-                                                  .primary
-                                                  .withValues(
-                                                alpha:
-                                                    0.30,
+                                              color: colors.primary.withValues(
+                                                alpha: 0.30,
                                               ),
-                                              blurRadius:
-                                                  14,
-                                              offset:
-                                                  const Offset(
-                                                0,
-                                                7,
-                                              ),
+                                              blurRadius: 14,
+                                              offset: const Offset(0, 7),
                                             ),
                                           ],
                                         ),
-                                        child:
-                                            ElevatedButton(
-                                          onPressed:
-                                              _login,
-                                          style:
-                                              ElevatedButton
-                                                  .styleFrom(
-                                            backgroundColor:
-                                                Colors
-                                                    .transparent,
-                                            foregroundColor:
-                                                Colors
-                                                    .white,
-                                            shadowColor:
-                                                Colors
-                                                    .transparent,
-                                            shape:
-                                                RoundedRectangleBorder(
+                                        child: ElevatedButton(
+                                          onPressed: _login,
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: Colors.transparent,
+                                            foregroundColor: Colors.white,
+                                            shadowColor: Colors.transparent,
+                                            shape: RoundedRectangleBorder(
                                               borderRadius:
-                                                  BorderRadius
-                                                      .circular(
-                                                16,
-                                              ),
+                                                  BorderRadius.circular(16),
                                             ),
                                           ),
-                                          child:
-                                              Text(
-                                            AppText.get(
-                                              'login',
-                                            ),
-                                            style:
-                                                appFont.copyWith(
-                                              color:
-                                                  Colors.white,
-                                              fontSize:
-                                                  16,
-                                              fontWeight:
-                                                  FontWeight
-                                                      .bold,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-
-                                      const SizedBox(
-                                        height: 10,
-                                      ),
-
-                                      // ==========================================
-                                      // FORGOT PASSWORD
-                                      // ==========================================
-
-                                      Center(
-                                        child: TextButton(
-                                          onPressed: () {
-                                            Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (context) =>
-                                                    const ForgotPasswordScreen(),
-                                              ),
-                                            );
-                                          },
                                           child: Text(
-                                            AppText.get('forgot_password'),
+                                            AppText.get('login'),
                                             style: appFont.copyWith(
-                                              color: colors.primary,
+                                              color: Colors.white,
+                                              fontSize: 16,
                                               fontWeight: FontWeight.bold,
                                             ),
                                           ),
                                         ),
                                       ),
+                                    ),
 
-                                      const SizedBox(
-                                        height: 10,
+                                    const SizedBox(height: 10),
+
+                                    // ==========================================
+                                    // FORGOT PASSWORD
+                                    // ==========================================
+                                    Center(
+                                      child: TextButton(
+                                        onPressed: () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  const ForgotPasswordScreen(),
+                                            ),
+                                          );
+                                        },
+                                        child: Text(
+                                          AppText.get('forgot_password'),
+                                          style: appFont.copyWith(
+                                            color: colors.primary,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
                                       ),
+                                    ),
+
+                                    const SizedBox(height: 10),
 
                                     // ==========================================
                                     // DIVIDER
                                     // ==========================================
-
                                     Row(
                                       children: [
                                         Expanded(
-                                          child:
-                                              Divider(
-                                            color: colors
-                                                .outlineVariant,
+                                          child: Divider(
+                                            color: colors.outlineVariant,
                                           ),
                                         ),
                                         Padding(
-                                          padding:
-                                              const EdgeInsets
-                                                  .symmetric(
-                                            horizontal:
-                                                12,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
                                           ),
-                                          child:
-                                              Text(
-                                            AppText.get(
-                                              'or',
-                                            ),
-                                            style:
-                                                appFont.copyWith(
-                                              color: colors
-                                                  .onSurfaceVariant,
-                                              fontSize:
-                                                  12,
-                                              fontWeight:
-                                                  FontWeight
-                                                      .bold,
+                                          child: Text(
+                                            AppText.get('or'),
+                                            style: appFont.copyWith(
+                                              color: colors.onSurfaceVariant,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
                                             ),
                                           ),
                                         ),
                                         Expanded(
-                                          child:
-                                              Divider(
-                                            color: colors
-                                                .outlineVariant,
+                                          child: Divider(
+                                            color: colors.outlineVariant,
                                           ),
                                         ),
                                       ],
                                     ),
 
-                                    const SizedBox(
-                                      height: 20,
-                                    ),
+                                    const SizedBox(height: 20),
 
                                     // ==========================================
                                     // CREATE ACCOUNT
                                     // ==========================================
-
                                     SizedBox(
-                                      width:
-                                          double.infinity,
+                                      width: double.infinity,
                                       height: 52,
-                                      child:
-                                          OutlinedButton
-                                              .icon(
-                                        onPressed:
-                                            () {
-                                          Navigator
-                                              .push(
+                                      child: OutlinedButton.icon(
+                                        onPressed: () {
+                                          Navigator.push(
                                             context,
                                             MaterialPageRoute(
-                                              builder:
-                                                  (context) =>
-                                                      const RegisterScreen(),
+                                              builder: (context) =>
+                                                  const RegisterScreen(),
                                             ),
                                           );
                                         },
-                                        icon:
-                                            Icon(
-                                          Icons
-                                              .person_add_alt_1_rounded,
-                                          color: colors
-                                              .primary,
+                                        icon: Icon(
+                                          Icons.person_add_alt_1_rounded,
+                                          color: colors.primary,
                                         ),
-                                        label:
-                                            Text(
-                                          AppText.get(
-                                            'create_account',
-                                          ),
-                                          style:
-                                              appFont.copyWith(
-                                            color: colors
-                                                .primary,
-                                            fontWeight:
-                                                FontWeight
-                                                    .bold,
+                                        label: Text(
+                                          AppText.get('create_account'),
+                                          style: appFont.copyWith(
+                                            color: colors.primary,
+                                            fontWeight: FontWeight.bold,
                                           ),
                                         ),
-                                        style:
-                                            OutlinedButton
-                                                .styleFrom(
-                                          side:
-                                              BorderSide(
-                                            color: colors
-                                                .primary,
+                                        style: OutlinedButton.styleFrom(
+                                          side: BorderSide(
+                                            color: colors.primary,
                                           ),
-                                          shape:
-                                              RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius
-                                                    .circular(
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
                                               16,
                                             ),
                                           ),
@@ -1311,37 +933,24 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ),
 
-                              const SizedBox(
-                                height: 25,
-                              ),
+                              const SizedBox(height: 25),
 
                               // ==================================================
                               // FOOTER
                               // ==================================================
-
                               Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment
-                                        .center,
+                                mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Icon(
-                                    Icons
-                                        .security_rounded,
+                                    Icons.security_rounded,
                                     size: 16,
-                                    color: colors
-                                        .onSurfaceVariant,
+                                    color: colors.onSurfaceVariant,
                                   ),
-                                  const SizedBox(
-                                    width: 6,
-                                  ),
+                                  const SizedBox(width: 6),
                                   Text(
-                                    AppText.get(
-                                      'secure_ewallet',
-                                    ),
-                                    style:
-                                        appFont.copyWith(
-                                      color: colors
-                                          .onSurfaceVariant,
+                                    AppText.get('secure_ewallet'),
+                                    style: appFont.copyWith(
+                                      color: colors.onSurfaceVariant,
                                       fontSize: 12,
                                     ),
                                   ),

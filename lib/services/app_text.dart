@@ -945,9 +945,9 @@ class AppText {
 },
 
 'maximum_add_money': {
-  'English': 'Maximum add money amount is \$5,000.00',
-  'Khmer': 'ចំនួនប្រាក់អតិបរមាសម្រាប់បញ្ចូលគឺ \$5,000.00',
-  'Chinese': '最高充值金额为 \$5,000.00',
+  'English': 'Maximum add money amount is \$50,000.00',
+  'Khmer': 'ចំនួនប្រាក់អតិបរមាសម្រាប់បញ្ចូលគឺ \$50,000.00',
+  'Chinese': '最高充值金额为 \$50,000.00',
 },
 
 'daily_add_money_limit': {
@@ -1117,9 +1117,9 @@ class AppText {
 },
 
 'maximum_transfer': {
-  'English': 'Maximum transfer amount is \$5,000.00',
-  'Khmer': 'ចំនួនទឹកប្រាក់ផ្ទេរអតិបរមាគឺ \$5,000.00',
-  'Chinese': '最高转账金额为 \$5,000.00',
+  'English': 'Maximum transfer amount is \$50,000.00',
+  'Khmer': 'ចំនួនទឹកប្រាក់ផ្ទេរអតិបរមាគឺ \$50,000.00',
+  'Chinese': '最高转账金额为 \$50,000.00',
 },
 
 'insufficient_balance': {
@@ -2050,16 +2050,16 @@ class AppText {
 },
 
 'maximum_withdraw_money': {
-  'English': 'Maximum withdrawal is \$5,000.00',
-  'Khmer': 'ចំនួនដកប្រាក់អតិបរមាគឺ \$5,000.00',
-  'Chinese': '最高提现金额为 \$5,000.00',
+  'English': 'Maximum withdrawal is \$50,000.00',
+  'Khmer': 'ចំនួនដកប្រាក់អតិបរមាគឺ \$50,000.00',
+  'Chinese': '最高提现金额为 \$50,000.00',
 },
 
 
 'daily_withdraw_money_limit': {
-  'English': 'Daily withdrawal limit is \$5,000.00.',
-  'Khmer': 'កំណត់ដកប្រាក់ប្រចាំថ្ងៃគឺ \$5,000.00។',
-  'Chinese': '每日提现限额为 \$5,000.00。',
+  'English': 'Daily withdrawal limit is \$50,000.00.',
+  'Khmer': 'កំណត់ដកប្រាក់ប្រចាំថ្ងៃគឺ \$50,000.00។',
+  'Chinese': '每日提现限额为 \$50,000.00。',
 },
 
 'withdraw_money_button': {

@@ -11,6 +11,9 @@ import 'set_transfer_pin_screen.dart';
 import 'reset_transfer_pin_screen.dart';
 import '../services/session_service.dart';
 
+import '../services/admin_service.dart';
+import 'admin_dashboard_screen.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:onesignal_flutter/onesignal_flutter.dart';
 
@@ -341,12 +344,21 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
 
           if (!mounted) return;
 
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const DashboardScreen(),
-            ),
-          );
+
+            final bool isAdmin =
+                await AdminService.isCurrentUserAdmin();
+
+            if (!mounted) return;
+
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => isAdmin
+                    ? const AdminDashboardScreen()
+                    : const DashboardScreen(),
+              ),
+            );
+
         }
 
     } catch (e) {

@@ -12,6 +12,7 @@ import 'login_screen.dart';
 import 'dashboard_screen.dart';
 import '../services/settings_service.dart';
 import '../services/language_service.dart';
+import 'admin_dashboard_screen.dart';
 
 class SessionGate extends StatefulWidget {
   const SessionGate({super.key});
@@ -111,7 +112,17 @@ class _SessionGateState extends State<SessionGate> {
         debugPrint('FCM token restore skipped: $e');
       }
 
-      return const DashboardScreen();
+      // Restore the correct dashboard based on the Firebase admin claim.
+        final tokenResult = await user.getIdTokenResult(true);
+        final isAdmin = tokenResult.claims?['admin'] == true;
+
+        if (isAdmin) {
+          debugPrint('Session restored: admin dashboard');
+          return const AdminDashboardScreen();
+        }
+
+        debugPrint('Session restored: user dashboard');
+        return const DashboardScreen();
     } catch (e) {
       debugPrint('Session restoration failed: $e');
 

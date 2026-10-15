@@ -31,6 +31,24 @@ service cloud.firestore {
         allow read, create, update, delete:
         if request.auth != null
         && request.auth.uid == userId;
+
+
+    // USER SESSIONS
+    match /sessions/{userId} {
+      allow read: if request.auth != null
+                  && request.auth.uid == userId;
+
+      allow create, update: if request.auth != null
+                           && request.auth.uid == userId
+                           && request.resource.data.keys()
+                              .hasOnly(['token', 'updatedAt'])
+                           && request.resource.data.token is string
+                           && request.resource.data.token.size() == 32;
+
+      allow delete: if request.auth != null
+                    && request.auth.uid == userId;
+    }
+
   }
 }
 
