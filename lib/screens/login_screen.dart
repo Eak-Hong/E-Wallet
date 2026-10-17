@@ -19,7 +19,7 @@ import '../services/user_service.dart';
 import '../services/settings_service.dart';
 import '../services/language_service.dart';
 import '../services/app_text.dart';
-import '../services/fcm_service.dart';
+import '../app_navigator.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -355,18 +355,24 @@ class _LoginScreenState extends State<LoginScreen> {
         throw StateError('Session token was not saved.');
       }
 
-      await SessionMonitor.start(
-        userId: userId,
-        token: sessionToken,
-        onSessionReplaced: () {
-          if (!mounted) return;
 
-          Navigator.of(context).pushAndRemoveUntil(
-            MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
-            (route) => false,
-          );
-        },
-      );
+        await SessionMonitor.start(
+          userId: userId,
+          token: sessionToken,
+          onSessionReplaced: () {
+            debugPrint(
+              'SESSION REPLACED: Navigating to login screen',
+            );
+
+            appNavigatorKey.currentState?.pushAndRemoveUntil(
+              MaterialPageRoute<void>(
+                builder: (_) => const LoginScreen(),
+              ),
+              (route) => false,
+            );
+          },
+        );
+
 
       try {
         if (kIsWeb) {
@@ -376,12 +382,6 @@ class _LoginScreenState extends State<LoginScreen> {
         }
       } catch (e) {
         debugPrint('OneSignal login skipped: $e');
-      }
-
-      try {
-        await FcmService.saveToken(userId: userId);
-      } catch (e) {
-        debugPrint('FCM token save skipped: $e');
       }
 
       if (!mounted) return;

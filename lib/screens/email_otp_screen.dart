@@ -18,7 +18,6 @@ import 'package:flutter/foundation.dart';
 import 'package:onesignal_flutter/onesignal_flutter.dart';
 
 import '../services/onesignal_web_service.dart';
-import '../services/fcm_service.dart';
 
 class EmailOtpScreen extends StatefulWidget {
   final String email;
@@ -331,15 +330,6 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
             }
           } catch (e) {
             debugPrint('OneSignal login skipped: $e');
-          }
-
-          // Save the FCM token only after OTP succeeds.
-          try {
-            await FcmService.saveToken(
-              userId: widget.userId,
-            );
-          } catch (e) {
-            debugPrint('FCM token save skipped: $e');
           }
 
           if (!mounted) return;

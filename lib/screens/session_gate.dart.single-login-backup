@@ -106,11 +106,6 @@ class _SessionGateState extends State<SessionGate> {
         debugPrint('OneSignal restore skipped: $e');
       }
 
-      try {
-        await FcmService.saveToken(userId: uid);
-      } catch (e) {
-        debugPrint('FCM token restore skipped: $e');
-      }
 
       // Restore the correct dashboard based on the Firebase admin claim.
       final tokenResult = await user.getIdTokenResult(true);

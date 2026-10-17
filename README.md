@@ -1,4 +1,4 @@
-# banking_app
+# E-Wallet
 
 A new Flutter project.
 

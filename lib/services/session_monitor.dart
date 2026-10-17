@@ -20,12 +20,26 @@ class SessionMonitor {
   }) async {
     await stop();
 
+    debugPrint('SESSION MONITOR: Starting');
+    debugPrint('SESSION MONITOR: User ID = $userId');
+
     _subscription = SessionService
         .watchSession(userId, token)
         .listen(
       (isCurrentSession) async {
-        if (!isCurrentSession && !_handlingLogout) {
-          _handlingLogout = true;
+        debugPrint(
+          'SESSION UPDATE: user=$userId, '
+          'isCurrentSession=$isCurrentSession',
+        );
+
+        if (isCurrentSession || _handlingLogout) {
+          return;
+        }
+
+        _handlingLogout = true;
+
+        try {
+          debugPrint('SESSION REPLACED: Logging out');
 
           await _subscription?.cancel();
           _subscription = null;
@@ -48,18 +62,29 @@ class SessionMonitor {
           UserService.currentUserPhone = '';
           UserService.currentUserPassword = '';
 
-          onSessionReplaced();
+          debugPrint('SESSION REPLACED: Firebase signed out');
 
+          onSessionReplaced();
+        } catch (e, stackTrace) {
+          debugPrint('SESSION LOGOUT ERROR: $e');
+          debugPrintStack(stackTrace: stackTrace);
+        } finally {
           _handlingLogout = false;
         }
       },
-      onError: (Object error) {
-        debugPrint('Session monitor error: $error');
+      onError: (Object error, StackTrace stackTrace) {
+        debugPrint('SESSION MONITOR ERROR: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      },
+      onDone: () {
+        debugPrint('SESSION MONITOR: Stream closed');
       },
     );
   }
 
   static Future<void> stop() async {
+    debugPrint('SESSION MONITOR: Stopping');
+
     await _subscription?.cancel();
     _subscription = null;
     _handlingLogout = false;

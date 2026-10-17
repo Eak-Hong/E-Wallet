@@ -1,18 +1,20 @@
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:onesignal_flutter/onesignal_flutter.dart';
+
+import 'admin_dashboard_screen.dart';
+import 'dashboard_screen.dart';
+import 'login_screen.dart';
 
 import '../services/session_service.dart';
 import '../services/user_service.dart';
 import '../services/onesignal_web_service.dart';
-import '../services/fcm_service.dart';
-import 'login_screen.dart';
-import 'dashboard_screen.dart';
 import '../services/settings_service.dart';
 import '../services/language_service.dart';
-import 'admin_dashboard_screen.dart';
+
+import 'package:onesignal_flutter/onesignal_flutter.dart';
 
 class SessionGate extends StatefulWidget {
   const SessionGate({super.key});
@@ -27,7 +29,10 @@ class _SessionGateState extends State<SessionGate> {
   @override
   void initState() {
     super.initState();
-    _startupScreen = _checkSession();
+    _startupScreen = _checkSession().timeout(
+      const Duration(seconds: 20),
+      onTimeout: () => const SessionCheckErrorScreen(),
+    );
   }
 
   Future<Widget> _checkSession() async {
@@ -41,10 +46,10 @@ class _SessionGateState extends State<SessionGate> {
     final uid = user.uid;
 
     try {
-      // Require a session that was created after successful login
-      // and, if enabled, successful OTP verification.
+      // 1. Verify the local session.
       final isVerified =
           await SessionService.isLocallyVerified(uid);
+
       final localToken =
           await SessionService.getLocalToken(uid);
 
@@ -56,7 +61,7 @@ class _SessionGateState extends State<SessionGate> {
         return const LoginScreen();
       }
 
-      // Verify this device still owns the active session.
+      // 2. Verify that this device owns the active session.
       final sessionDoc = await FirebaseFirestore.instance
           .collection('sessions')
           .doc(uid)
@@ -71,7 +76,7 @@ class _SessionGateState extends State<SessionGate> {
         return const LoginScreen();
       }
 
-      // Restore the user's profile information.
+      // 3. Restore the user's profile.
       final userDoc = await FirebaseFirestore.instance
           .collection('users')
           .doc(uid)
@@ -93,9 +98,12 @@ class _SessionGateState extends State<SessionGate> {
       UserService.currentUserPhone =
           (data['phone'] ?? '').toString();
       UserService.currentUserPassword = '';
+
+      // 4. Restore settings and language.
       await SettingsService.loadUserSettings(uid);
       await LanguageService.loadUserLanguage(uid);
-      // Restore the notification identity for this signed-in user.
+
+      // 5. Restore notification identity.
       try {
         if (kIsWeb) {
           await OneSignalWebService.login(uid);
@@ -106,30 +114,24 @@ class _SessionGateState extends State<SessionGate> {
         debugPrint('OneSignal restore skipped: $e');
       }
 
-      try {
-        await FcmService.saveToken(userId: uid);
-      } catch (e) {
-        debugPrint('FCM token restore skipped: $e');
+
+      // 6. Determine whether this user is an admin.
+      final tokenResult = await user.getIdTokenResult(true);
+      final claims = tokenResult.claims ?? <String, dynamic>{};
+      final isAdmin = claims['admin'] == true;
+
+      if (isAdmin) {
+        return const AdminDashboardScreen();
       }
 
-      // Restore the correct dashboard based on the Firebase admin claim.
-        final tokenResult = await user.getIdTokenResult(true);
-        final isAdmin = tokenResult.claims?['admin'] == true;
-
-        if (isAdmin) {
-          debugPrint('Session restored: admin dashboard');
-          return const AdminDashboardScreen();
-        }
-
-        debugPrint('Session restored: user dashboard');
-        return const DashboardScreen();
-    } catch (e) {
+      return const DashboardScreen();
+    } catch (e, stackTrace) {
       debugPrint('Session restoration failed: $e');
+      debugPrintStack(stackTrace: stackTrace);
 
-      // Fail closed if the session cannot be verified.
-      await SessionService.clearLocalSession(uid);
-      await auth.signOut();
-      return const LoginScreen();
+      // Do not clear a valid session automatically for every
+      // temporary error, such as a network interruption.
+      return const SessionCheckErrorScreen();
     }
   }
 
@@ -148,6 +150,49 @@ class _SessionGateState extends State<SessionGate> {
 
         return snapshot.data ?? const LoginScreen();
       },
+    );
+  }
+}
+
+class SessionCheckErrorScreen extends StatelessWidget {
+  const SessionCheckErrorScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.wifi_off, size: 48),
+              const SizedBox(height: 16),
+              const Text(
+                'Unable to verify your session.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Check your internet connection and try again.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.of(context).pushAndRemoveUntil(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const SessionGate(),
+                    ),
+                    (route) => false,
+                  );
+                },
+                child: const Text('Try Again'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -1,57 +1,76 @@
 <!DOCTYPE html><html><head>
 
+
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 
 <script>
   window.OneSignalDeferred = window.OneSignalDeferred || [];
 
-  OneSignalDeferred.push(async function(OneSignal) {
-    await OneSignal.init({
-      appId: "bcdc90d6-30fe-4d64-a757-1ac53bb90c0f",
-    });
-
-    // Flutter Web can call this function after Firebase login.
-    window.setOneSignalExternalId = async function(userId) {
-      if (!userId) {
-        return;
-      }
-
+  // A shared promise that Flutter can wait for.
+  window.__oneSignalReady = new Promise((resolve, reject) => {
+    window.OneSignalDeferred.push(async function (OneSignal) {
       try {
-        await OneSignal.login(userId);
+        await OneSignal.init({
+          appId: "bcdc90d6-30fe-4d64-a757-1ac53bb90c0f",
+        });
 
-        console.log(
-          "OneSignal Web External ID set:",
-          userId
-        );
+        console.log("OneSignal initialized successfully.");
+        resolve(OneSignal);
       } catch (error) {
-        console.error(
-          "OneSignal Web login failed:",
-          error
-        );
+        console.error("OneSignal initialization failed:", error);
+        reject(error);
       }
-    };
-
-
-      window.logoutOneSignal = async function() {
-        try {
-          await OneSignal.User.pushSubscription.optOut();
-          await OneSignal.logout();
-
-          console.log(
-            "OneSignal account detached and push disabled."
-          );
-        } catch (error) {
-          console.error(
-            "OneSignal logout failed:",
-            error
-          );
-          throw error;
-        }
-      };
-
-
+    });
   });
+
+  // Log in the Firebase user.
+  window.setOneSignalExternalId = async function (userId) {
+    if (!userId) return;
+
+    const OneSignal = await window.__oneSignalReady;
+    await OneSignal.login(userId);
+
+    console.log("OneSignal Web External ID set:", userId);
+  };
+
+  // Detach the current OneSignal identity.
+  // Do not opt out of push notifications here.
+  window.logoutOneSignal = async function () {
+    const OneSignal = await window.__oneSignalReady;
+    await OneSignal.logout();
+
+    console.log("OneSignal identity detached.");
+  };
+
+  // Request browser notification permission.
+  window.requestOneSignalPermission = async function () {
+    const OneSignal = await window.__oneSignalReady;
+    await OneSignal.Notifications.requestPermission();
+
+    return OneSignal.Notifications.permission === true;
+  };
+
+  // Enable or disable push notifications for this subscription.
+  window.setOneSignalPushEnabled = async function (enabled) {
+    const OneSignal = await window.__oneSignalReady;
+
+    if (enabled) {
+      if (OneSignal.Notifications.permission !== true) {
+        const granted =
+          await OneSignal.Notifications.requestPermission();
+
+        if (!granted) return false;
+      }
+
+      await OneSignal.User.PushSubscription.optIn();
+      return true;
+    }
+
+    await OneSignal.User.PushSubscription.optOut();
+    return true;
+  };
 </script>
+
   <!--
     If you are serving your web app in a path other than the root, change the
     href value below to reflect the base path you are serving from.
@@ -164,49 +183,6 @@
       <img class="center" aria-hidden="true" src="splash/img/light-1x.png" alt="">
   </picture>
   
-  
-  
-  
-      <script>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', function () {
-
-          // Firebase Messaging Service Worker
-          navigator.serviceWorker.register(
-            '/firebase-messaging-sw.js',
-            {
-              scope: '/firebase-cloud-messaging-push-scope',
-            }
-          ).then(function (registration) {
-            console.log(
-              'Firebase Messaging Service Worker registered:',
-              registration.scope
-            );
-          }).catch(function (error) {
-            console.error(
-              'Firebase Messaging Service Worker registration failed:',
-              error
-            );
-          });
-
-          // OneSignal Service Worker
-          navigator.serviceWorker.register(
-            '/OneSignalSDKWorker.js'
-          ).then(function (registration) {
-            console.log(
-              'OneSignal Service Worker registered:',
-              registration.scope
-            );
-          }).catch(function (error) {
-            console.error(
-              'OneSignal Service Worker registration failed:',
-              error
-            );
-          });
-
-        });
-      }
-    </script>
 
       <script src="flutter_bootstrap.js" async=""></script>
 
