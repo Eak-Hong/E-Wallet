@@ -425,10 +425,11 @@ const PORT = process.env.PORT || 3000;
               `$${amount.toFixed(2)} has been added to your ` +
               "E-Wallet balance.";
             notificationType = "added";
-          } else if (
-            method === "utility bill" ||
-            method === "utility bill payment"
-          ) {
+            } else if (
+              method === "utility bill" ||
+              method === "utility bill payment" ||
+              titleText.includes("bill payment")
+            ) {
             const utilityType = String(
               transaction.utilityType ||
               transaction.billType ||
