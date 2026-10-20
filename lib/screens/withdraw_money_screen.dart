@@ -10,6 +10,7 @@ import '../services/app_notification.dart';
 import '../services/settings_service.dart';
 import '../services/app_text.dart';
 import '../services/language_service.dart';
+import '../services/onesignal_payment_service.dart';
 
 class WithdrawMoneyScreen extends StatefulWidget {
   const WithdrawMoneyScreen({super.key});
@@ -599,21 +600,43 @@ class _WithdrawMoneyScreenState
         return;
       }
 
+      
       // ========================================================
       // SAVE TRANSACTION
       // ========================================================
 
-      await TransactionService.addTransaction(
-        userId: userId,
-        title:
-            'Withdraw Money to ${bankNameController.text.trim()}',
-        amount: -amount,
-        type: 'Expense',
-        method: 'Bank Account',
-        bankName: bankNameController.text.trim(),
-        bankAccountNumber:
-            accountNumberController.text.trim(),
-      );
+          final transactionId =
+              await TransactionService.addTransaction(
+            userId: userId,
+            title:
+                'Withdraw Money to ${bankNameController.text.trim()}',
+            amount: -amount,
+            type: 'Expense',
+            method: 'Bank Account',
+            bankName: bankNameController.text.trim(),
+            bankAccountNumber:
+                accountNumberController.text.trim(),
+          );
+
+          // ========================================================
+          // SEND ONESIGNAL PUSH NOTIFICATION
+          // ========================================================
+
+          if (transactionId != null) {
+            final pushSent =
+                await OneSignalPaymentService.sendForTransaction(
+              transactionId: transactionId,
+            );
+
+            debugPrint(
+              'Withdrawal OneSignal push accepted: $pushSent',
+            );
+          } else {
+            debugPrint(
+              'Withdrawal push skipped: transaction was not saved.',
+            );
+          }
+
 
       // ========================================================
       // SAVE NOTIFICATION

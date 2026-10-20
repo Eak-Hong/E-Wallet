@@ -10,8 +10,7 @@ class NotificationScreen extends StatefulWidget {
   const NotificationScreen({super.key});
 
   @override
-  State<NotificationScreen> createState() =>
-      _NotificationScreenState();
+  State<NotificationScreen> createState() => _NotificationScreenState();
 }
 
 class _NotificationScreenState extends State<NotificationScreen> {
@@ -22,9 +21,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
   List<Map<String, dynamic>> get userNotifications {
     return NotificationService.notifications
         .where(
-          (notification) =>
-              notification['userId'] ==
-              UserService.currentUserId,
+          (notification) => notification['userId'] == UserService.currentUserId,
         )
         .toList();
   }
@@ -34,8 +31,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
   // ============================================================
 
   TextStyle get appFont {
-    final language =
-        LanguageService.languageNotifier.value;
+    final language = LanguageService.languageNotifier.value;
 
     switch (language) {
       case 'Khmer':
@@ -54,21 +50,15 @@ class _NotificationScreenState extends State<NotificationScreen> {
   // ============================================================
 
   Color get backgroundColor {
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return isDark
-        ? const Color(0xFF0F172A)
-        : const Color(0xFFF5F7FB);
+    return isDark ? const Color(0xFF0F172A) : const Color(0xFFF5F7FB);
   }
 
   Color get cardColor {
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return isDark
-        ? const Color(0xFF1E293B)
-        : Colors.white;
+    return isDark ? const Color(0xFF1E293B) : Colors.white;
   }
 
   Color get primaryTextColor {
@@ -76,27 +66,19 @@ class _NotificationScreenState extends State<NotificationScreen> {
   }
 
   Color get secondaryTextColor {
-    return Theme.of(context)
-        .colorScheme
-        .onSurfaceVariant;
+    return Theme.of(context).colorScheme.onSurfaceVariant;
   }
 
   Color get receivedColor {
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return isDark
-        ? Colors.greenAccent
-        : Colors.green;
+    return isDark ? Colors.greenAccent : Colors.green;
   }
 
   Color get sentColor {
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return isDark
-        ? Colors.redAccent
-        : Colors.red;
+    return isDark ? Colors.redAccent : Colors.red;
   }
 
   Color get primaryColor {
@@ -121,156 +103,164 @@ class _NotificationScreenState extends State<NotificationScreen> {
   // NOTIFICATION TITLE
   // ============================================================
 
-      String _getNotificationTitle(String type) {
-        if (type == 'received') {
-          return AppText.get('money_received');
-        }
+  String _getNotificationTitle(String type) {
+    switch (type.trim().toLowerCase()) {
+      case 'received':
+        return AppText.get('money_received');
 
-        if (type == 'sent') {
-          return AppText.get('money_sent');
-        }
+      case 'sent':
+        return AppText.get('money_sent');
 
-        if (type == 'added') {
-          return AppText.get('money_added');
-        }
+      case 'added':
+      case 'add_money':
+      case 'add_money_success':
+        return AppText.get('money_added');
 
-        if (type == 'withdrawn') {
-          return AppText.get('money_withdrawn');
-        }
+      case 'withdrawn':
+      case 'withdraw':
+      case 'withdraw_money':
+      case 'withdraw_money_success':
+        return AppText.get('money_withdrawn');
 
+      case 'utility_payment':
+      case 'utility bill':
+      case 'utility_bill':
+        return 'Utility Bill Payment Successful';
+
+      case 'phone_top_up':
+      case 'phone_topup':
+      case 'phone-top-up':
+        return 'Phone Top-Up Successful';
+
+      default:
         return AppText.get('notifications');
-      }
+    }
+  }
 
   // ============================================================
   // NOTIFICATION MESSAGE
   // ============================================================
 
-      String _getNotificationMessage(
-      Map<String, dynamic> notification,
-    ) {
-      final String type =
-          notification['type']?.toString() ?? '';
+  String _getNotificationMessage(Map<String, dynamic> notification) {
+    final String type =
+        notification['type']?.toString().trim().toLowerCase() ?? '';
 
-      final String personName =
-          notification['personName']?.toString() ?? '';
+    final String personName = notification['personName']?.toString() ?? '';
 
-      final dynamic amountData =
-          notification['amount'];
+    final String savedMessage = notification['message']?.toString() ?? '';
 
-      double amount = 0;
+    final dynamic amountData = notification['amount'];
 
-      if (amountData is num) {
-        amount = amountData.toDouble();
-      } else {
-        amount =
-            double.tryParse(
-                  amountData?.toString() ?? '',
-                ) ??
-                0;
-      }
+    final double amount = amountData is num
+        ? amountData.toDouble()
+        : double.tryParse(amountData?.toString() ?? '') ?? 0;
 
-      final String formattedAmount =
-          '\$${amount.toStringAsFixed(2)}';
+    final String formattedAmount = '\$${amount.toStringAsFixed(2)}';
 
-      String message;
+    switch (type) {
+      case 'received':
+        return AppText.get('received_notification_message')
+            .replaceAll('{amount}', formattedAmount)
+            .replaceAll('{name}', personName);
 
-      if (type == 'received') {
-        message = AppText.get(
-          'received_notification_message',
-        );
-      } else if (type == 'sent') {
-        message = AppText.get(
-          'sent_notification_message',
-        );
-      } else if (type == 'added') {
-        message = AppText.get(
-          'money_added_message',
-        );
-      } else if (type == 'withdrawn') {
-        message = AppText.get(
-          'money_withdrawn_message',
-        );
-      } else {
-        return '';
-      }
+      case 'sent':
+        return AppText.get('sent_notification_message')
+            .replaceAll('{amount}', formattedAmount)
+            .replaceAll('{name}', personName);
 
-      return message
-          .replaceAll(
-            '{amount}',
-            formattedAmount,
-          )
-          .replaceAll(
-            '{name}',
-            personName,
-          )
-          .replaceAll(
-            '{method}',
-            personName,
-          );
+      case 'added':
+      case 'add_money':
+      case 'add_money_success':
+        return AppText.get('money_added_message')
+            .replaceAll('{amount}', formattedAmount)
+            .replaceAll('{method}', personName);
+
+      case 'withdrawn':
+      case 'withdraw':
+      case 'withdraw_money':
+      case 'withdraw_money_success':
+        return AppText.get('money_withdrawn_message')
+            .replaceAll('{amount}', formattedAmount)
+            .replaceAll('{method}', personName);
+
+      case 'utility_payment':
+      case 'utility bill':
+      case 'utility_bill':
+        return savedMessage.isNotEmpty
+            ? savedMessage
+            : '${personName.isEmpty ? 'Utility Bill' : personName} '
+                  'payment of $formattedAmount was successful.';
+
+      case 'phone_top_up':
+      case 'phone_topup':
+      case 'phone-top-up':
+        return savedMessage.isNotEmpty
+            ? savedMessage
+            : 'Phone top-up of $formattedAmount was recorded successfully.';
+
+      default:
+        return savedMessage.isNotEmpty
+            ? savedMessage
+            : 'Your transaction of $formattedAmount was completed.';
     }
+  }
 
   // ============================================================
   // MARK ONE AS READ
   // ============================================================
 
-    Future<void> _markAsRead(
-      Map<String, dynamic> notification,
-    ) async {
-      if (notification['isRead'] == true) {
-        return;
-      }
-
-      await NotificationService.markNotificationAsRead(
-        notification,
-      );
-
-      if (mounted) {
-        setState(() {});
-      }
+  Future<void> _markAsRead(Map<String, dynamic> notification) async {
+    if (notification['isRead'] == true) {
+      return;
     }
+
+    await NotificationService.markNotificationAsRead(notification);
+
+    if (mounted) {
+      setState(() {});
+    }
+  }
 
   // ============================================================
   // MARK ALL AS READ
   // ============================================================
 
-    Future<void> _markAllAsRead() async {
-      await NotificationService.markAsRead(
-        UserService.currentUserId,
-      );
+  Future<void> _markAllAsRead() async {
+    await NotificationService.markAsRead(UserService.currentUserId);
 
-      if (mounted) {
-        setState(() {});
-      }
+    if (mounted) {
+      setState(() {});
     }
+  }
 
   // ============================================================
   // INIT
   // ============================================================
 
-    @override
-    void initState() {
-      super.initState();
+  @override
+  void initState() {
+    super.initState();
 
-      NotificationService.notificationNotifier.addListener(
-        _onNotificationChanged,
-      );
+    NotificationService.notificationNotifier.addListener(
+      _onNotificationChanged,
+    );
 
-      _loadNotifications();
+    _loadNotifications();
+  }
+
+  Future<void> _loadNotifications() async {
+    final userId = UserService.currentUserId;
+
+    if (userId.isEmpty) {
+      return;
     }
 
-    Future<void> _loadNotifications() async {
-      final userId = UserService.currentUserId;
+    await NotificationService.loadNotifications(userId);
 
-      if (userId.isEmpty) {
-        return;
-      }
-
-      await NotificationService.loadNotifications(userId);
-
-      if (mounted) {
-        setState(() {});
-      }
+    if (mounted) {
+      setState(() {});
     }
+  }
 
   // ============================================================
   // NOTIFICATION LISTENER
@@ -302,15 +292,37 @@ class _NotificationScreenState extends State<NotificationScreen> {
   // ============================================================
 
   IconData _getNotificationIcon(String type) {
-    if (type == 'received') {
-      return Icons.arrow_downward_rounded;
-    }
+    switch (type.toLowerCase()) {
+      case 'received':
+        return Icons.call_received_rounded;
 
-    if (type == 'sent') {
-      return Icons.arrow_upward_rounded;
-    }
+      case 'sent':
+        return Icons.call_made_rounded;
 
-    return Icons.notifications_rounded;
+      case 'added':
+      case 'add_money':
+      case 'add_money_success':
+        return Icons.add_circle_rounded;
+
+      case 'withdrawn':
+      case 'withdraw':
+      case 'withdraw_money':
+      case 'withdraw_money_success':
+        return Icons.account_balance_wallet_rounded;
+
+      case 'phone_top_up':
+      case 'phone_topup':
+      case 'phone-top-up':
+        return Icons.phone_android_rounded;
+
+      case 'utility_payment':
+      case 'utility_bill':
+      case 'utility bill':
+        return Icons.receipt_long_rounded;
+
+      default:
+        return Icons.notifications_rounded;
+    }
   }
 
   // ============================================================
@@ -318,15 +330,35 @@ class _NotificationScreenState extends State<NotificationScreen> {
   // ============================================================
 
   Color _getNotificationColor(String type) {
-    if (type == 'received') {
-      return receivedColor;
-    }
+    switch (type.trim().toLowerCase()) {
+      case 'received':
+      case 'added':
+      case 'add_money':
+      case 'add_money_success':
+        return receivedColor;
 
-    if (type == 'sent') {
-      return sentColor;
-    }
+      case 'sent':
+        return sentColor;
 
-    return primaryColor;
+      case 'withdrawn':
+      case 'withdraw':
+      case 'withdraw_money':
+      case 'withdraw_money_success':
+        return sentColor; // Red
+
+      case 'phone_top_up':
+      case 'phone_topup':
+      case 'phone-top-up':
+        return Colors.orange;
+
+      case 'utility_payment':
+      case 'utility bill':
+      case 'utility_bill':
+        return Colors.teal;
+
+      default:
+        return primaryColor;
+    }
   }
 
   // ============================================================
@@ -337,59 +369,40 @@ class _NotificationScreenState extends State<NotificationScreen> {
     BuildContext context,
     Map<String, dynamic> notification,
   ) {
-    final String type =
-        notification['type']?.toString() ?? '';
+    final String type = notification['type']?.toString() ?? '';
 
-    final bool isRead =
-        notification['isRead'] == true;
+    final bool isRead = notification['isRead'] == true;
 
-    final Color notificationColor =
-        _getNotificationColor(type);
+    final Color notificationColor = _getNotificationColor(type);
 
-    final IconData notificationIcon =
-        _getNotificationIcon(type);
+    final IconData notificationIcon = _getNotificationIcon(type);
 
-    final String title =
-        _getNotificationTitle(type);
+    final String title = _getNotificationTitle(type);
 
-    final String message =
-        _getNotificationMessage(notification);
+    final String message = _getNotificationMessage(notification);
 
     return GestureDetector(
       onTap: () {
         _markAsRead(notification);
       },
       child: AnimatedContainer(
-        duration:
-            const Duration(milliseconds: 200),
-        margin:
-            const EdgeInsets.only(bottom: 14),
+        duration: const Duration(milliseconds: 200),
+        margin: const EdgeInsets.only(bottom: 14),
         decoration: BoxDecoration(
-          color: isRead
-              ? cardColor
-              : notificationColor.withValues(
-                  alpha: 0.10,
-                ),
-          borderRadius:
-              BorderRadius.circular(20),
+          color: isRead ? cardColor : notificationColor.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isRead
-                ? Theme.of(context)
-                    .dividerColor
-                    .withValues(alpha: 0.08)
-                : notificationColor.withValues(
-                    alpha: 0.35,
-                  ),
+                ? Theme.of(context).dividerColor.withValues(alpha: 0.08)
+                : notificationColor.withValues(alpha: 0.35),
             width: isRead ? 1 : 1.5,
           ),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(
-                alpha:
-                    Theme.of(context).brightness ==
-                            Brightness.dark
-                        ? 0.12
-                        : 0.05,
+                alpha: Theme.of(context).brightness == Brightness.dark
+                    ? 0.12
+                    : 0.05,
               ),
               blurRadius: 12,
               offset: const Offset(0, 5),
@@ -397,22 +410,18 @@ class _NotificationScreenState extends State<NotificationScreen> {
           ],
         ),
         child: Padding(
-          padding:
-              const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16),
           child: Row(
-            crossAxisAlignment:
-                CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // ==================================================
               // ICON
               // ==================================================
-
               Container(
                 width: 52,
                 height: 52,
                 decoration: BoxDecoration(
-                  color: notificationColor
-                      .withValues(alpha: 0.13),
+                  color: notificationColor.withValues(alpha: 0.13),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -427,30 +436,23 @@ class _NotificationScreenState extends State<NotificationScreen> {
               // ==================================================
               // CONTENT
               // ==================================================
-
               Expanded(
                 child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // ==========================================
                     // TITLE + UNREAD
                     // ==========================================
-
                     Row(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           child: Text(
                             title,
-                            style:
-                                appFont.copyWith(
+                            style: appFont.copyWith(
                               fontSize: 16,
-                              fontWeight:
-                                  FontWeight.w800,
-                              color:
-                                  notificationColor,
+                              fontWeight: FontWeight.w800,
+                              color: notificationColor,
                             ),
                           ),
                         ),
@@ -459,18 +461,10 @@ class _NotificationScreenState extends State<NotificationScreen> {
                           Container(
                             width: 9,
                             height: 9,
-                            margin:
-                                const EdgeInsets
-                                    .only(
-                              top: 5,
-                              left: 8,
-                            ),
-                            decoration:
-                                BoxDecoration(
-                              color:
-                                  notificationColor,
-                              shape:
-                                  BoxShape.circle,
+                            margin: const EdgeInsets.only(top: 5, left: 8),
+                            decoration: BoxDecoration(
+                              color: notificationColor,
+                              shape: BoxShape.circle,
                             ),
                           ),
                       ],
@@ -481,19 +475,13 @@ class _NotificationScreenState extends State<NotificationScreen> {
                     // ==========================================
                     // MESSAGE
                     // ==========================================
-
                     Text(
                       message,
-                      style:
-                          appFont.copyWith(
+                      style: appFont.copyWith(
                         fontSize: 14,
                         height: 1.4,
-                        color:
-                            primaryTextColor,
-                        fontWeight:
-                            isRead
-                                ? FontWeight.w400
-                                : FontWeight.w600,
+                        color: primaryTextColor,
+                        fontWeight: isRead ? FontWeight.w400 : FontWeight.w600,
                       ),
                     ),
 
@@ -502,25 +490,19 @@ class _NotificationScreenState extends State<NotificationScreen> {
                     // ==========================================
                     // DATE
                     // ==========================================
-
                     Row(
                       children: [
                         Icon(
                           Icons.access_time_rounded,
                           size: 14,
-                          color:
-                              secondaryTextColor,
+                          color: secondaryTextColor,
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          _formatDate(
-                            notification['date'],
-                          ),
-                          style:
-                              appFont.copyWith(
+                          _formatDate(notification['date']),
+                          style: appFont.copyWith(
                             fontSize: 12,
-                            color:
-                                secondaryTextColor,
+                            color: secondaryTextColor,
                           ),
                         ),
                       ],
@@ -542,18 +524,15 @@ class _NotificationScreenState extends State<NotificationScreen> {
   Widget _emptyNotifications() {
     return Center(
       child: Padding(
-        padding:
-            const EdgeInsets.all(30),
+        padding: const EdgeInsets.all(30),
         child: Column(
-          mainAxisAlignment:
-              MainAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
               width: 110,
               height: 110,
               decoration: BoxDecoration(
-                color: primaryColor
-                    .withValues(alpha: 0.10),
+                color: primaryColor.withValues(alpha: 0.10),
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -566,30 +545,22 @@ class _NotificationScreenState extends State<NotificationScreen> {
             const SizedBox(height: 24),
 
             Text(
-              AppText.get(
-                'no_notifications',
-              ),
+              AppText.get('no_notifications'),
               textAlign: TextAlign.center,
               style: appFont.copyWith(
                 fontSize: 19,
-                fontWeight:
-                    FontWeight.w700,
+                fontWeight: FontWeight.w700,
                 color: primaryTextColor,
               ),
             ),
 
             const SizedBox(height: 8),
 
-              Text(
-                AppText.get(
-                  'notifications_empty_message',
-                ),
-                textAlign: TextAlign.center,
-                style: appFont.copyWith(
-                  fontSize: 14,
-                  color: secondaryTextColor,
-                ),
-              ),
+            Text(
+              AppText.get('notifications_empty_message'),
+              textAlign: TextAlign.center,
+              style: appFont.copyWith(fontSize: 14, color: secondaryTextColor),
+            ),
           ],
         ),
       ),
@@ -603,53 +574,37 @@ class _NotificationScreenState extends State<NotificationScreen> {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String>(
-      valueListenable:
-          LanguageService.languageNotifier,
-      builder: (
-        context,
-        language,
-        child,
-      ) {
-        final notifications =
-            userNotifications;
+      valueListenable: LanguageService.languageNotifier,
+      builder: (context, language, child) {
+        final notifications = userNotifications;
 
-        final bool hasUnread =
-            notifications.any(
-          (notification) =>
-              notification['isRead'] != true,
+        final bool hasUnread = notifications.any(
+          (notification) => notification['isRead'] != true,
         );
 
         return Scaffold(
-          backgroundColor:
-              backgroundColor,
+          backgroundColor: backgroundColor,
 
           // ==================================================
           // APP BAR
           // ==================================================
-
           appBar: AppBar(
             elevation: 0,
-            backgroundColor:
-                backgroundColor,
+            backgroundColor: backgroundColor,
 
             title: Row(
               children: [
                 Container(
                   width: 42,
                   height: 42,
-                  decoration:
-                      BoxDecoration(
-                    gradient:
-                        LinearGradient(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
                       colors: [
                         primaryColor,
-                        Theme.of(context)
-                            .colorScheme
-                            .secondary,
+                        Theme.of(context).colorScheme.secondary,
                       ],
                     ),
-                    shape:
-                        BoxShape.circle,
+                    shape: BoxShape.circle,
                   ),
                   child: const Icon(
                     Icons.notifications_rounded,
@@ -661,16 +616,11 @@ class _NotificationScreenState extends State<NotificationScreen> {
                 const SizedBox(width: 12),
 
                 Text(
-                  AppText.get(
-                    'notifications_title',
-                  ),
-                  style:
-                      appFont.copyWith(
-                    fontWeight:
-                        FontWeight.w800,
+                  AppText.get('notifications_title'),
+                  style: appFont.copyWith(
+                    fontWeight: FontWeight.w800,
                     fontSize: 20,
-                    color:
-                        primaryTextColor,
+                    color: primaryTextColor,
                   ),
                 ),
               ],
@@ -679,29 +629,14 @@ class _NotificationScreenState extends State<NotificationScreen> {
             actions: [
               if (hasUnread)
                 Padding(
-                  padding:
-                      const EdgeInsets.only(
-                    right: 12,
-                  ),
+                  padding: const EdgeInsets.only(right: 12),
                   child: IconButton(
-                    tooltip:
-                        AppText.get(
-                      'mark_all_as_read',
+                    tooltip: AppText.get('mark_all_as_read'),
+                    style: IconButton.styleFrom(
+                      backgroundColor: primaryColor.withValues(alpha: 0.10),
                     ),
-                    style:
-                        IconButton.styleFrom(
-                      backgroundColor:
-                          primaryColor
-                              .withValues(
-                        alpha: 0.10,
-                      ),
-                    ),
-                    icon: Icon(
-                      Icons.done_all_rounded,
-                      color: primaryColor,
-                    ),
-                    onPressed:
-                        _markAllAsRead,
+                    icon: Icon(Icons.done_all_rounded, color: primaryColor),
+                    onPressed: _markAllAsRead,
                   ),
                 ),
             ],
@@ -710,25 +645,13 @@ class _NotificationScreenState extends State<NotificationScreen> {
           // ==================================================
           // BODY
           // ==================================================
-
           body: notifications.isEmpty
               ? _emptyNotifications()
               : ListView.builder(
-                  padding:
-                      const EdgeInsets.fromLTRB(
-                    16,
-                    12,
-                    16,
-                    30,
-                  ),
-                  itemCount:
-                      notifications.length,
-                  itemBuilder:
-                      (context, index) {
-                    return _notificationCard(
-                      context,
-                      notifications[index],
-                    );
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 30),
+                  itemCount: notifications.length,
+                  itemBuilder: (context, index) {
+                    return _notificationCard(context, notifications[index]);
                   },
                 ),
         );

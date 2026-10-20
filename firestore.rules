@@ -27,27 +27,31 @@ service cloud.firestore {
                               && request.auth.uid == userId;
       }
 
-      match /fcmTokens/{tokenId} {
-        allow read, create, update, delete:
-        if request.auth != null
-        && request.auth.uid == userId;
-  }
+        match /fcmTokens/{tokenId} {
+          allow read, create, update, delete:
+          if request.auth != null
+          && request.auth.uid == userId;
+    }
 }
 
 
-// ============================================================
-// SINGLE ACTIVE LOGIN SESSION
-// ============================================================
+    // ============================================================
+    // SINGLE ACTIVE LOGIN SESSION
+    // ============================================================
 
-match /sessions/{userId} {
-  allow read: if request.auth != null
-              && request.auth.uid == userId;
+    match /sessions/{userId} {
+      // A user can only read their own active session.
+      allow read: if request.auth != null
+                  && request.auth.uid == userId;
 
-  allow create, update: if request.auth != null
-                        && request.auth.uid == userId;
+      // A new login can create or replace that user's session.
+      allow create, update: if request.auth != null
+                            && request.auth.uid == userId;
 
-  allow delete: if false;
-}
+      // Session replacement is handled by creating/updating,
+      // not deleting the session document.
+      allow delete: if false;
+    }
 
 
     // ============================================================
@@ -79,9 +83,15 @@ match /sessions/{userId} {
     // EMAIL OTP
     // ============================================================
 
-    match /email_otps/{userId} {
-      allow read, create, update: if request.auth != null
-                                  && request.auth.uid == userId;
+        match /email_otps/{userId} {
+          allow read, create, update: if request.auth != null
+                                      && request.auth.uid == userId;
+        }
+
+        // Utility bills are managed through the Cloud Function.
+        // Direct Flutter client access is denied.
+        match /utility_bills/{billId} {
+          allow read, write: if false;
+        }
+      }
     }
-  }
-}

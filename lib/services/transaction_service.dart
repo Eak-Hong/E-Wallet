@@ -1,5 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-
+import 'package:flutter/foundation.dart';
 import 'wallet_service.dart';
 
 class TransactionService {
@@ -29,7 +29,7 @@ class TransactionService {
   // ADD TRANSACTION
   // ============================================================
 
-  static Future<void> addTransaction({
+  static Future<String?> addTransaction({
     required String userId,
     required String title,
     required double amount,
@@ -41,7 +41,7 @@ class TransactionService {
     String? bankAccountNumber,
   }) async {
     if (userId.isEmpty) {
-      return;
+      return null;
     }
 
     try {
@@ -136,9 +136,13 @@ class TransactionService {
         'id': docRef.id,
         'date': DateTime.now(),
       });
-    } catch (e) {
-      print('Error adding transaction: $e');
-    }
+
+      return docRef.id;
+      } catch (e, stackTrace) {
+      debugPrint('Error adding transaction: $e');
+      debugPrint('Stack trace: $stackTrace');
+        rethrow;
+      }
   }
 
   // ============================================================
@@ -201,7 +205,7 @@ class TransactionService {
         },
       );
     } catch (e) {
-      print('Error loading transactions: $e');
+      debugPrint('Error loading transactions: $e');
     }
   }
 

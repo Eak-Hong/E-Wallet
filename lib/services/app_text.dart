@@ -2635,6 +2635,308 @@ class AppText {
   'Chinese': '转账 PIN 重置成功。',
 },
 
+    'bill_payment': {
+      'English': 'Bill Payment',
+      'Khmer': 'ការទូទាត់វិក្កយបត្រ',
+      'Chinese': '账单支付',
+    },
+    'electricity': {
+      'English': 'Electricity',
+      'Khmer': 'អគ្គិសនី',
+      'Chinese': '电费',
+    },
+    'water': {
+      'English': 'Water',
+      'Khmer': 'ទឹក',
+      'Chinese': '水费',
+    },
+    'garbage': {
+      'English': 'Garbage',
+      'Khmer': 'សំរាម',
+      'Chinese': '垃圾费',
+    },
+    'phone_bill': {
+      'English': 'Phone Bill',
+      'Khmer': 'វិក្កយបត្រទូរស័ព្ទ',
+      'Chinese': '电话费',
+    },
+    'customer_id': {
+      'English': 'Customer ID',
+      'Khmer': 'លេខសម្គាល់អតិថិជន',
+      'Chinese': '客户编号',
+    },
+
+    'enter_customer_id': {
+      'English': 'Enter Customer ID',
+      'Khmer': 'បញ្ចូលលេខសម្គាល់អតិថិជន',
+      'Chinese': '请输入客户编号',
+    },
+    'enter_phone_number': {
+      'English': 'Enter Phone Number',
+      'Khmer': 'បញ្ចូលលេខទូរស័ព្ទ',
+      'Chinese': '请输入电话号码',
+    },
+    'check_bill': {
+      'English': 'Check Bill',
+      'Khmer': 'ពិនិត្យវិក្កយបត្រ',
+      'Chinese': '查询账单',
+    },
+
+    'payment_successful': {
+      'English': 'Payment Successful',
+      'Khmer': 'ការទូទាត់បានជោគជ័យ',
+      'Chinese': '付款成功',
+    },
+
+    'no_unpaid_bills': {
+      'English': 'No Unpaid Bills Found',
+      'Khmer': 'រកមិនឃើញវិក្កយបត្រដែលមិនទាន់បង់ប្រាក់ទេ',
+      'Chinese': '未找到未支付的账单',
+    },
+
+    'loading': {
+      'English': 'Loading...',
+      'Khmer': 'កំពុងផ្ទុក...',
+      'Chinese': '加载中...',
+    },
+    'select_bill_type': {
+      'English': 'Select Bill Type',
+      'Khmer': 'ជ្រើសរើសប្រភេទវិក្កយបត្រ',
+      'Chinese': '选择账单类型',
+    },
+
+    'payment_confirmation_message': {
+      'English': 'Are you sure you want to make this payment?',
+      'Khmer': 'តើអ្នកប្រាកដថាចង់ធ្វើការទូទាត់នេះឬទេ?',
+      'Chinese': '确定要进行此付款吗？',
+    },
+
+
+      'pay_your_bills': {
+        'English': 'Pay your bills',
+        'Khmer': 'ទូទាត់វិក្កយបត្ររបស់អ្នក',
+        'Chinese': '支付您的账单',
+      },
+      'utilities': {
+        'English': 'Utilities',
+        'Khmer': 'សេវាសាធារណៈ',
+        'Chinese': '公共事业',
+      },
+
+      'utility_type': {
+        'English': 'Utility type',
+        'Khmer': 'ប្រភេទសេវាសាធារណៈ',
+        'Chinese': '公共事业类型',
+      },
+      'select_utility': {
+        'English': 'Select utility',
+        'Khmer': 'ជ្រើសរើសសេវាសាធារណៈ',
+        'Chinese': '选择公共事业',
+      },
+      'choose_utility': {
+        'English': 'Choose utility',
+        'Khmer': 'ជ្រើសរើសសេវា',
+        'Chinese': '选择服务',
+      },
+
+      'electricity_bill': {
+        'English': 'Electricity bill',
+        'Khmer': 'វិក្កយបត្រអគ្គិសនី',
+        'Chinese': '电费账单',
+      },
+      'water_bill': {
+        'English': 'Water bill',
+        'Khmer': 'វិក្កយបត្រទឹក',
+        'Chinese': '水费账单',
+      },
+      'garbage_bill': {
+        'English': 'Garbage bill',
+        'Khmer': 'វិក្កយបត្រសំរាម',
+        'Chinese': '垃圾费账单',
+      },
+
+      'enter_utility_customer_id': {
+        'English': 'Enter your utility customer ID',
+        'Khmer': 'បញ្ចូលលេខសម្គាល់អតិថិជនសេវាសាធារណៈ',
+        'Chinese': '请输入公共事业客户编号',
+      },
+      'find_unpaid_bill': {
+        'English': 'Find unpaid bill',
+        'Khmer': 'ស្វែងរកវិក្កយបត្រដែលមិនទាន់បង់',
+        'Chinese': '查找未支付账单',
+      },
+      'searching': {
+        'English': 'Searching...',
+        'Khmer': 'កំពុងស្វែងរក...',
+        'Chinese': '正在搜索...',
+      },
+      'confirm_bill_details': {
+        'English': 'Confirm bill details',
+        'Khmer': 'បញ្ជាក់ព័ត៌មានវិក្កយបត្រ',
+        'Chinese': '确认账单详情',
+      },
+      'utility': {
+        'English': 'Utility',
+        'Khmer': 'សេវាសាធារណៈ',
+        'Chinese': '公共事业',
+      },
+
+      'unpaid': {
+        'English': 'Unpaid',
+        'Khmer': 'មិនទាន់បង់',
+        'Chinese': '未支付',
+      },
+      'amount_due': {
+        'English': 'Amount due',
+        'Khmer': 'ចំនួនទឹកប្រាក់ត្រូវបង់',
+        'Chinese': '应付金额',
+      },
+      'review_complete': {
+        'English': 'Review complete',
+        'Khmer': 'បានពិនិត្យរួចរាល់',
+        'Chinese': '查看完毕',
+      },
+      'mobile_phone_bill': {
+        'English': 'Mobile phone bill',
+        'Khmer': 'វិក្កយបត្រទូរស័ព្ទចល័ត',
+        'Chinese': '手机话费',
+      },
+      'phone_payment_instructions': {
+        'English': 'Enter the phone number and amount to prepare a payment preview.',
+        'Khmer': 'បញ្ចូលលេខទូរស័ព្ទ និងចំនួនទឹកប្រាក់ ដើម្បីមើលការទូទាត់ជាមុន។',
+        'Chinese': '输入电话号码和金额以预览付款。',
+      },
+
+      'phone_number_example': {
+        'English': 'e.g. 011123456',
+        'Khmer': 'ឧ. 011123456',
+        'Chinese': '例如：011123456',
+      },
+      'operator_not_recognized': {
+        'English': 'Operator not recognized',
+        'Khmer': 'មិនស្គាល់ក្រុមហ៊ុនទូរស័ព្ទ',
+        'Chinese': '无法识别运营商',
+      },
+      'detected_operator': {
+        'English': 'Detected operator: {operator}',
+        'Khmer': 'ក្រុមហ៊ុនទូរស័ព្ទដែលបានរកឃើញ៖ {operator}',
+        'Chinese': '识别到的运营商：{operator}',
+      },
+      'amount_usd': {
+        'English': 'Amount (USD)',
+        'Khmer': 'ចំនួនទឹកប្រាក់ (ដុល្លារអាមេរិក)',
+        'Chinese': '金额（美元）',
+      },
+
+      'preview_phone_payment': {
+        'English': 'Preview phone payment',
+        'Khmer': 'មើលការទូទាត់ទូរស័ព្ទជាមុន',
+        'Chinese': '预览电话付款',
+      },
+      'enter_customer_id_error': {
+        'English': 'Please enter your customer ID.',
+        'Khmer': 'សូមបញ្ចូលលេខសម្គាល់អតិថិជនរបស់អ្នក។',
+        'Chinese': '请输入您的客户编号。',
+      },
+      'no_matching_unpaid_bill': {
+        'English': 'No matching unpaid bill found in sample data.',
+        'Khmer': 'រកមិនឃើញវិក្កយបត្រដែលមិនទាន់បង់ត្រូវគ្នាក្នុងទិន្នន័យសាកល្បងទេ។',
+        'Chinese': '在示例数据中未找到匹配的未支付账单。',
+      },
+      'found_unpaid_bills': {
+        'English': 'Found {count} unpaid bill(s).',
+        'Khmer': 'រកឃើញវិក្កយបត្រមិនទាន់បង់ចំនួន {count}។',
+        'Chinese': '找到 {count} 张未支付账单。',
+      },
+      'preview_only_no_payment': {
+        'English': 'Preview only. No payment was made or wallet balance deducted.',
+        'Khmer': 'សម្រាប់មើលជាមុនប៉ុណ្ណោះ។ មិនមានការទូទាត់ ឬកាត់ប្រាក់ពីកាបូបឡើយ។',
+        'Chinese': '仅供预览。未进行付款，也未扣除钱包余额。',
+      },
+      'sample_data_notice': {
+        'English': 'This is sample data. Real payment is not enabled.',
+        'Khmer': 'នេះជាទិន្នន័យសាកល្បង។ មិនទាន់អាចទូទាត់ពិតប្រាកដបានទេ។',
+        'Chinese': '这是示例数据，真实付款功能尚未启用。',
+      },
+      'phone_payment_preview': {
+        'English': 'Phone payment preview',
+        'Khmer': 'ការមើលការទូទាត់ទូរស័ព្ទជាមុន',
+        'Chinese': '电话付款预览',
+      },
+      'enter_supported_phone': {
+        'English': 'Enter a supported phone number.',
+        'Khmer': 'សូមបញ្ចូលលេខទូរស័ព្ទដែលគាំទ្រ។',
+        'Chinese': '请输入受支持的电话号码。',
+      },
+      'enter_valid_amount': {
+        'English': 'Enter a valid amount greater than zero.',
+        'Khmer': 'សូមបញ្ចូលចំនួនទឹកប្រាក់ត្រឹមត្រូវដែលធំជាងសូន្យ។',
+        'Chinese': '请输入大于零的有效金额。',
+      },
+      'close': {
+        'English': 'Close',
+        'Khmer': 'បិទ',
+        'Chinese': '关闭',
+      },
+      'pay_phone': {
+        'English': 'Phone: {phone}',
+        'Khmer': 'លេខទូរស័ព្ទ៖ {phone}',
+        'Chinese': '电话号码：{phone}',
+      },
+      'pay_operator': {
+        'English': 'Operator: {operator}',
+        'Khmer': 'ក្រុមហ៊ុនទូរស័ព្ទ៖ {operator}',
+        'Chinese': '运营商：{operator}',
+      },
+      'pay_amount': {
+        'English': 'Amount: {amount}',
+        'Khmer': 'ចំនួនទឹកប្រាក់៖ {amount}',
+        'Chinese': '金额：{amount}',
+      },
+      'demo_mode_notice': {
+        'English': 'Demo mode: this screen uses sample bill data. It does not contact utility companies or deduct funds from your wallet.',
+        'Khmer': 'របៀបសាកល្បង៖ អេក្រង់នេះប្រើទិន្នន័យវិក្កយបត្រគំរូ។ វាមិនភ្ជាប់ទៅក្រុមហ៊ុនសេវាសាធារណៈ ឬកាត់ប្រាក់ពីកាបូបរបស់អ្នកទេ។',
+        'Chinese': '演示模式：此页面使用示例账单数据，不会联系公共事业公司，也不会扣除钱包余额。',
+      },
+      'utilities_and_phone_payments': {
+        'English': 'Utilities and mobile phone payments',
+        'Khmer': 'ការទូទាត់សេវាសាធារណៈ និងទូរស័ព្ទចល័ត',
+        'Chinese': '公共事业及手机付款',
+      },
+
+      
+    'sample_customer_test_notice': {
+      'English': 'Sample test: customer ID CUS1001 has electricity, water, and garbage bills. This data is stored locally in this screen.',
+      'Khmer': 'ការសាកល្បង៖ លេខសម្គាល់អតិថិជន CUS1001 មានវិក្កយបត្រអគ្គិសនី ទឹក និងសំរាម។ ទិន្នន័យនេះត្រូវបានរក្សាទុកក្នុងអេក្រង់នេះប៉ុណ្ណោះ។',
+      'Chinese': '示例测试：客户编号 CUS1001 有电费、水费和垃圾费账单。这些数据仅存储在此页面中。',
+    },
+    'phone_payment_not_enabled': {
+      'English': 'Preview only. No money has been deducted.',
+      'Khmer': 'សម្រាប់មើលជាមុនប៉ុណ្ណោះ។ មិនមានការកាត់ប្រាក់ទេ។',
+      'Chinese': '仅供预览，尚未扣款。',
+    },
+
+    'top_up': {
+      'English': 'Top-Up',
+      'Khmer': 'បញ្ចូលលុយទូរស័ព្ទ',
+      'Chinese': '手机充值',
+    },
+
+    
+    'bill_already_paid': {
+      'English': 'This bill has already been paid.',
+      'Khmer': 'វិក្កយបត្រនេះបានបង់រួចហើយ។',
+      'Chinese': '此账单已支付。',
+    },
+    'customer_id_not_found': {
+      'English': 'Customer ID not found. Please check and try again.',
+      'Khmer': 'រកមិនឃើញលេខសម្គាល់អតិថិជនទេ។ សូមពិនិត្យម្តងទៀត។',
+      'Chinese': '未找到客户编号，请检查后重试。',
+    },
+
+
+
+
 
     };
 

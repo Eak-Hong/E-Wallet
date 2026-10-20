@@ -10,6 +10,7 @@ import '../services/app_notification.dart';
 import '../services/settings_service.dart';
 import '../services/app_text.dart';
 import '../services/language_service.dart';
+import '../services/onesignal_payment_service.dart';
 
 class AddMoneyScreen extends StatefulWidget {
   const AddMoneyScreen({super.key});
@@ -707,9 +708,11 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
 
         debugPrint('SUCCESS: Wallet balance updated.');
 
+
       final method = selectedMethod;
 
-      await TransactionService.addTransaction(
+      final transactionId =
+          await TransactionService.addTransaction(
         userId: UserService.currentUserId,
         title: 'Add Money via $method',
         amount: amount,
@@ -717,7 +720,20 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
         method: method,
       );
 
+      // Send a OneSignal push after the transaction is saved.
+      if (transactionId != null) {
+        final pushSent =
+            await OneSignalPaymentService.sendForTransaction(
+          transactionId: transactionId,
+        );
+
+        debugPrint(
+          'Add Money OneSignal push accepted: $pushSent',
+        );
+      }
+
       amountController.clear();
+
 
       await NotificationService.addNotification(
         userId: UserService.currentUserId,

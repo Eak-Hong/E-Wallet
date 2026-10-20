@@ -130,6 +130,7 @@ exports.createAddMoneyKHQR = onRequest(async (req, res) => {
 // SEND TRANSACTION NOTIFICATION
 // ============================================================
 
+
 exports.sendTransactionNotification = onDocumentCreated(
     "transactions/{transactionId}",
     async (event) => {
@@ -142,81 +143,144 @@ exports.sendTransactionNotification = onDocumentCreated(
         }
 
         const transaction = snapshot.data();
-
-        // Only process received E-Wallet transfers.
-        if (transaction.type !== "Income") {
-          console.log("Not a received transfer. Skipping notification.");
-          return;
-        }
-
-        if (transaction.method !== "E-Wallet Transfer") {
-          console.log("Not an E-Wallet transfer. Skipping notification.");
-          return;
-        }
-
-        const receiverId = transaction.userId;
-        const senderId = transaction.relatedUserId;
-
-        if (!receiverId || !senderId) {
-          console.log("Receiver or sender user ID is missing.");
-          return;
-        }
-
-        const senderDoc = await admin
-            .firestore()
-            .collection("users")
-            .doc(senderId)
-            .get();
-
-        const senderData = senderDoc.exists ? senderDoc.data() : {};
-        const senderName =
-          senderData && senderData.fullName ?
-            senderData.fullName :
-            "Someone";
-
-        const amount =
-          transaction.amount !== null &&
-          transaction.amount !== undefined ?
-            Number(transaction.amount) :
-            0;
-
-        const notificationTitle = "Money Received";
-        const notificationMessage =
-          `${senderName} sent you $${amount.toFixed(2)}.`;
-
         const transactionId = event.params.transactionId;
 
-        // Create the in-app notification.
-        const notificationRef = await admin
-            .firestore()
-            .collection("users")
-            .doc(receiverId)
-            .collection("notifications")
-            .add({
-              userId: receiverId,
-              type: "transfer",
-              amount: amount,
-              personName: senderName,
-              title: notificationTitle,
-              message: notificationMessage,
-              transactionId: transactionId,
-              senderId: senderId,
-              date: admin.firestore.FieldValue.serverTimestamp(),
-              isRead: false,
-            });
+        const userId = transaction.userId;
+        const method = String(transaction.method || "");
+        const type = String(transaction.type || "");
+        const amount = Math.abs(Number(transaction.amount));
 
-        console.log("In-app notification created:", notificationRef.id);
+        if (
+          !userId ||
+          !Number.isFinite(amount) ||
+          amount <= 0
+        ) {
+          console.log("Invalid transaction data. Skipping.");
+          return;
+        }
 
-        // Retrieve the receiver's FCM tokens.
+        // ------------------------------------------------------
+        // DETERMINE NOTIFICATION TYPE
+        // ------------------------------------------------------
+
+        let notificationType;
+        let notificationTitle;
+        let notificationMessage;
+        let personName = "";
+        let senderId = "";
+
+        // INCOMING E-WALLET TRANSFER
+        if (
+          type === "Income" &&
+          method === "E-Wallet Transfer"
+        ) {
+          senderId = transaction.relatedUserId || "";
+
+          if (!senderId) {
+            console.log("Sender ID is missing. Skipping.");
+            return;
+          }
+
+          const senderDoc = await admin
+              .firestore()
+              .collection("users")
+              .doc(senderId)
+              .get();
+
+          const senderData = senderDoc.exists ?
+            senderDoc.data() :
+            {};
+
+          personName = senderData.fullName || "Someone";
+          notificationType = "transfer";
+          notificationTitle = "Money Received";
+          notificationMessage =
+            `${personName} sent you $${amount.toFixed(2)}.`;
+        } else if (
+          // UTILITY BILL PAYMENT: Flutter and backend formats
+          (
+            type.toLowerCase() === "expense" &&
+            [
+              "Utility Bill",
+              "Utility Bill Payment",
+            ].includes(method)
+          ) &&
+          String(transaction.status || "").toLowerCase() ===
+            "completed"
+        ) {
+          const utilityType = String(
+              transaction.utilityType ||
+              transaction.billType ||
+              "utility",
+          );
+
+          const displayUtility =
+            utilityType.charAt(0).toUpperCase() +
+            utilityType.slice(1).toLowerCase();
+
+          notificationType = "utility_payment";
+          notificationTitle = "Utility Bill Payment Successful";
+          notificationMessage =
+            `Your ${displayUtility} bill payment of ` +
+            `$${amount.toFixed(2)} was successful.`;
+          personName = `${displayUtility} bill`;
+        } else {
+          console.log(
+              `Transaction ${transactionId} does not match ` +
+              "a supported notification type. Skipping.",
+          );
+          return;
+        }
+
+        // ------------------------------------------------------
+        // CREATE IN-APP NOTIFICATION FOR TRANSFERS ONLY
+        //
+        // Flutter's UtilityBillService already creates its own
+        // in-app utility notification. Avoid creating a duplicate.
+        // ------------------------------------------------------
+
+        let notificationId = "";
+
+        if (notificationType === "transfer") {
+          const notificationRef = await admin
+              .firestore()
+              .collection("users")
+              .doc(userId)
+              .collection("notifications")
+              .add({
+                userId: userId,
+                type: notificationType,
+                amount: amount,
+                personName: personName,
+                title: notificationTitle,
+                message: notificationMessage,
+                transactionId: transactionId,
+                senderId: senderId,
+                date: admin.firestore.FieldValue.serverTimestamp(),
+                isRead: false,
+              });
+
+          notificationId = notificationRef.id;
+
+          console.log(
+              "Transfer in-app notification created:",
+              notificationId,
+          );
+        }
+
+        // ------------------------------------------------------
+        // GET FCM TOKENS
+        // ------------------------------------------------------
+
         const tokensSnapshot = await admin
             .firestore()
             .collection("users")
-            .doc(receiverId)
+            .doc(userId)
             .collection("fcmTokens")
             .get();
 
         if (tokensSnapshot.empty) {
-          console.log("No FCM tokens for receiver.");
+          console.log("No FCM tokens found for:", userId);
           return;
         }
 
@@ -232,20 +296,30 @@ exports.sendTransactionNotification = onDocumentCreated(
           return;
         }
 
-        const tokens = tokenEntries.map((entry) => entry.token);
+        // ------------------------------------------------------
+        // SEND DEVICE PUSH NOTIFICATION
+        // ------------------------------------------------------
+
+        const dataPayload = {
+          type: notificationType,
+          transactionId: String(transactionId),
+        };
+
+        if (notificationId) {
+          dataPayload.notificationId = notificationId;
+        }
+
+        if (senderId) {
+          dataPayload.senderId = senderId;
+        }
 
         const message = {
           notification: {
             title: notificationTitle,
             body: notificationMessage,
           },
-          data: {
-            type: "transfer",
-            transactionId: transactionId,
-            senderId: senderId,
-            notificationId: notificationRef.id,
-          },
-          tokens: tokens,
+          data: dataPayload,
+          tokens: tokenEntries.map((entry) => entry.token),
         };
 
         const response = await admin
@@ -253,11 +327,15 @@ exports.sendTransactionNotification = onDocumentCreated(
             .sendEachForMulticast(message);
 
         console.log(
-            `FCM sent: ${response.successCount} successful, ` +
+            `${notificationType} push notifications: ` +
+            `${response.successCount} successful, ` +
             `${response.failureCount} failed.`,
         );
 
-        // Remove invalid FCM token documents.
+        // ------------------------------------------------------
+        // REMOVE INVALID FCM TOKENS
+        // ------------------------------------------------------
+
         const cleanupPromises = [];
 
         response.responses.forEach((sendResult, index) => {
@@ -270,21 +348,30 @@ exports.sendTransactionNotification = onDocumentCreated(
             if (
               errorCode ===
                 "messaging/registration-token-not-registered" ||
-              errorCode === "messaging/invalid-registration-token"
+              errorCode ===
+                "messaging/invalid-registration-token"
             ) {
-              cleanupPromises.push(tokenEntries[index].ref.delete());
+              cleanupPromises.push(
+                  tokenEntries[index].ref.delete(),
+              );
             }
           }
         });
 
         await Promise.all(cleanupPromises);
 
-        console.log("FCM notification processing completed.");
+        console.log(
+            `Notification processing completed for ${transactionId}.`,
+        );
       } catch (error) {
-        console.error("FCM notification error:", error.message);
+        console.error(
+            "Transaction notification error:",
+            error.message,
+        );
       }
     },
 );
+
 
 // ============================================================
 // OTP HELPER FUNCTIONS
@@ -1305,6 +1392,414 @@ exports.reviewFraudAlert = onRequest(
         return res.status(500).json({
           success: false,
           message: "Unable to save the fraud alert review.",
+        });
+      }
+    },
+);
+
+
+/* ============================================================
+        UTILITY BILL MANAGEMENT AND PAYMENT
+        ============================================================ */
+
+const UTILITY_BILL_TYPES = [
+  "electricity",
+  "water",
+  "garbage",
+];
+
+/**
+ * Converts a bill document to JSON-safe data.
+ *
+ * @param {FirebaseFirestore.QueryDocumentSnapshot} doc - The bill document.
+ * @return {Object} The serialized utility bill.
+ */
+function serializeUtilityBill(doc) {
+  const data = doc.data();
+
+  return {
+    id: doc.id,
+    customerId: data.customerId || "",
+    billType: data.billType || "",
+    amountDue: Number(data.amountDue || 0),
+    status: data.status || "unpaid",
+    createdAt: data.createdAt &&
+            typeof data.createdAt.toDate === "function" ?
+            data.createdAt.toDate().toISOString() : null,
+    paidAt: data.paidAt &&
+            typeof data.paidAt.toDate === "function" ?
+            data.paidAt.toDate().toISOString() : null,
+    paidBy: data.paidBy || null,
+  };
+}
+
+exports.utilityBillsApi = onRequest(
+    {maxInstances: 5},
+    async (req, res) => {
+      setOtpCors(req, res);
+
+      if (req.method === "OPTIONS") {
+        return res.status(204).send("");
+      }
+
+      if (req.method !== "POST") {
+        return res.status(405).json({
+          success: false,
+          message: "Only POST requests are allowed.",
+        });
+      }
+
+      try {
+        const user = await requireOtpUser(req);
+        const body = req.body || {};
+        const action = body.action;
+
+        const db = admin.firestore();
+        const bills = db.collection("utility_bills");
+
+        // ------------------------------------------------------
+        // CREATE, LIST, OR EDIT BILLS: ADMIN ONLY
+        // ------------------------------------------------------
+
+        if (["create", "list", "update"].includes(action)) {
+          const decoded = await admin.auth().verifyIdToken(
+              req.get("Authorization").substring(7),
+          );
+
+          if (decoded.admin !== true) {
+            return res.status(403).json({
+              success: false,
+              message: "Admin access required.",
+            });
+          }
+
+          if (action === "create") {
+            const customerId = String(
+                body.customerId || "",
+            ).trim();
+
+            const billType = String(
+                body.billType || "",
+            ).toLowerCase();
+
+            const amount = Number(body.amountDue);
+
+            if (
+              !/^[A-Za-z0-9_-]{2,50}$/.test(customerId) ||
+                    !UTILITY_BILL_TYPES.includes(billType) ||
+                    !Number.isFinite(amount) ||
+                    amount <= 0 ||
+                    amount > 50000
+            ) {
+              return res.status(400).json({
+                success: false,
+                message:
+                        "Enter a valid customer ID, bill type, and amount.",
+              });
+            }
+
+            const billRef = bills.doc();
+
+            await billRef.create({
+              customerId: customerId,
+              billType: billType,
+              amountDue: Math.round(amount * 100) / 100,
+              status: "unpaid",
+              createdBy: user.uid,
+              createdAt:
+                      admin.firestore.FieldValue.serverTimestamp(),
+              paidBy: null,
+              paidAt: null,
+            });
+
+            return res.status(201).json({
+              success: true,
+              message: "Utility bill created.",
+              billId: billRef.id,
+            });
+          }
+
+          if (action === "list") {
+            const snapshot = await bills
+                .orderBy("createdAt", "desc")
+                .limit(100)
+                .get();
+
+            return res.status(200).json({
+              success: true,
+              bills: snapshot.docs.map(serializeUtilityBill),
+            });
+          }
+
+          if (action === "update") {
+            const billId = String(body.billId || "");
+            const customerId = String(
+                body.customerId || "",
+            ).trim();
+            const billType = String(
+                body.billType || "",
+            ).toLowerCase();
+            const amount = Number(body.amountDue);
+
+            if (
+              !billId ||
+                    !/^[A-Za-z0-9_-]{2,50}$/.test(customerId) ||
+                    !UTILITY_BILL_TYPES.includes(billType) ||
+                    !Number.isFinite(amount) ||
+                    amount <= 0 ||
+                    amount > 50000
+            ) {
+              return res.status(400).json({
+                success: false,
+                message: "Invalid bill details.",
+              });
+            }
+
+            const billRef = bills.doc(billId);
+
+            const updated = await db.runTransaction(
+                async (tx) => {
+                  const billDoc = await tx.get(billRef);
+
+                  if (!billDoc.exists) {
+                    return "NOT_FOUND";
+                  }
+
+                  if (billDoc.data().status !== "unpaid") {
+                    return "ALREADY_PAID";
+                  }
+
+                  tx.update(billRef, {
+                    customerId: customerId,
+                    billType: billType,
+                    amountDue: Math.round(amount * 100) / 100,
+                    updatedAt:
+                            admin.firestore.FieldValue.serverTimestamp(),
+                    updatedBy: user.uid,
+                  });
+
+                  return "UPDATED";
+                },
+            );
+
+            if (updated === "NOT_FOUND") {
+              return res.status(404).json({
+                success: false,
+                message: "Bill not found.",
+              });
+            }
+
+            if (updated === "ALREADY_PAID") {
+              return res.status(409).json({
+                success: false,
+                message: "Paid bills cannot be edited.",
+              });
+            }
+
+            return res.status(200).json({
+              success: true,
+              message: "Bill updated.",
+            });
+          }
+        }
+
+        // ------------------------------------------------------
+        // CUSTOMER LOOKUP: UNPAID UTILITY BILLS ONLY
+        // ------------------------------------------------------
+
+        if (action === "lookup") {
+          const customerId = String(
+              body.customerId || "",
+          ).trim();
+
+          if (!/^[A-Za-z0-9_-]{2,50}$/.test(customerId)) {
+            return res.status(400).json({
+              success: false,
+              message: "Enter a valid customer ID.",
+            });
+          }
+
+          let query = bills
+              .where("customerId", "==", customerId)
+              .where("status", "==", "unpaid");
+
+          if (body.billType) {
+            const billType = String(body.billType).toLowerCase();
+
+            if (!UTILITY_BILL_TYPES.includes(billType)) {
+              return res.status(400).json({
+                success: false,
+                message: "Invalid bill type.",
+              });
+            }
+
+            query = query.where("billType", "==", billType);
+          }
+
+          const snapshot = await query.limit(20).get();
+
+          return res.status(200).json({
+            success: true,
+            bills: snapshot.docs.map(serializeUtilityBill),
+          });
+        }
+
+        // ------------------------------------------------------
+        // PAY BILL: WALLET, BILL, AND TRANSACTION ATOMICALLY
+        // ------------------------------------------------------
+
+        if (action === "pay") {
+          const billId = String(body.billId || "");
+
+          if (
+            !billId ||
+                  billId.includes("/") ||
+                  billId.length > 200
+          ) {
+            return res.status(400).json({
+              success: false,
+              message: "Invalid bill ID.",
+            });
+          }
+
+          const billRef = bills.doc(billId);
+          const walletRef = db.collection("wallets").doc(user.uid);
+          const transactionRef = db.collection("transactions").doc(
+              `TX-BILL-${crypto.randomUUID()}`,
+          );
+
+          const paymentResult = await db.runTransaction(
+              async (tx) => {
+                // Read every document before writing.
+                const billDoc = await tx.get(billRef);
+                const walletDoc = await tx.get(walletRef);
+
+                if (!billDoc.exists) {
+                  return {code: "NOT_FOUND"};
+                }
+
+                const bill = billDoc.data();
+
+                if (bill.status !== "unpaid") {
+                  return {code: "ALREADY_PAID"};
+                }
+
+                if (!walletDoc.exists) {
+                  return {code: "NO_WALLET"};
+                }
+
+                const amount = Number(bill.amountDue);
+                const wallet = walletDoc.data();
+                const balance = Number(wallet.balance);
+
+                if (
+                  !Number.isFinite(amount) ||
+                        amount <= 0 ||
+                        !Number.isFinite(balance)
+                ) {
+                  return {code: "INVALID_DATA"};
+                }
+
+                if (balance < amount) {
+                  return {code: "INSUFFICIENT_BALANCE"};
+                }
+
+                const newBalance =
+                        Math.round((balance - amount) * 100) / 100;
+
+                const billTitle =
+                        `${bill.billType.charAt(0).toUpperCase()}` +
+                        `${bill.billType.slice(1)} Bill Payment`;
+
+                tx.update(walletRef, {
+                  balance: newBalance,
+                });
+
+                tx.update(billRef, {
+                  status: "paid",
+                  paidBy: user.uid,
+                  paidAt:
+                          admin.firestore.FieldValue.serverTimestamp(),
+                  paidAmount: amount,
+                });
+
+                tx.create(transactionRef, {
+                  userId: user.uid,
+                  walletId: wallet.walletId || "",
+                  title: billTitle,
+                  amount: -amount,
+                  type: "Expense",
+                  method: "Utility Bill Payment",
+                  status: "Completed",
+                  billId: billId,
+                  customerId: bill.customerId,
+                  billType: bill.billType,
+                  date:
+                          admin.firestore.FieldValue.serverTimestamp(),
+                });
+
+                return {
+                  code: "PAID",
+                  amount: amount,
+                  newBalance: newBalance,
+                  transactionId: transactionRef.id,
+                };
+              },
+          );
+
+          if (paymentResult.code !== "PAID") {
+            const errors = {
+              NOT_FOUND: [404, "Bill not found."],
+              ALREADY_PAID: [409, "This bill has already been paid."],
+              NO_WALLET: [404, "Wallet not found."],
+              INVALID_DATA: [400, "Invalid bill or wallet data."],
+              INSUFFICIENT_BALANCE: [
+                400,
+                "Insufficient wallet balance.",
+              ],
+            };
+
+            const error = errors[paymentResult.code] ||
+                    [400, "Unable to process payment."];
+
+            return res.status(error[0]).json({
+              success: false,
+              message: error[1],
+            });
+          }
+
+          return res.status(200).json({
+            success: true,
+            message: "Bill payment completed.",
+            amount: paymentResult.amount,
+            balance: paymentResult.newBalance,
+            transactionId: paymentResult.transactionId,
+          });
+        }
+
+        return res.status(400).json({
+          success: false,
+          message: "Unknown action.",
+        });
+      } catch (error) {
+        if (
+          error.message === "UNAUTHENTICATED" ||
+                error.message === "INVALID_ACCOUNT" ||
+                error.code === "auth/argument-error" ||
+                error.code === "auth/id-token-expired" ||
+                error.code === "auth/invalid-id-token"
+        ) {
+          return res.status(401).json({
+            success: false,
+            message: "Authentication required.",
+          });
+        }
+
+        console.error("Utility bill API error:", error.message);
+
+        return res.status(500).json({
+          success: false,
+          message: "Unable to process utility bill request.",
         });
       }
     },

@@ -7,6 +7,7 @@ import 'user_management_screen.dart';
 import 'wallet_management_screen.dart';
 import 'transaction_management_screen.dart';
 import 'fraud_detection_screen.dart';
+import 'utility_bill_management_screen.dart';
 
 const Color _navy = Color(0xFF20134D);
 const Color _purple = Color(0xFF7047EB);
@@ -36,6 +37,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       _green,
     ),
     _AdminMenuItem('Transactions', Icons.swap_horiz_rounded, _orange),
+    _AdminMenuItem('Utility Bill Management', Icons.receipt_long_rounded,  Color(0xFF14B8A6),),
     _AdminMenuItem('Fraud Detection', Icons.shield_rounded, _pink),
     _AdminMenuItem(
       'User Risk Management',
@@ -671,6 +673,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     : _selectedIndex == 3
                     ? const TransactionManagementScreen()
                     : _selectedIndex == 4
+                    ? const UtilityBillManagementScreen()
+                    : _selectedIndex == 5
                     ? const FraudDetectionScreen()
                     : _buildPlaceholder(selectedItem),
               ),

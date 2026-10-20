@@ -17,6 +17,7 @@ import 'setting_screen.dart';
 import 'transaction_screen.dart';
 import 'notification_screen.dart';
 import 'withdraw_money_screen.dart';
+import 'bill_payment_screen.dart';
 
 import '../services/wallet_service.dart';
 import '../services/transaction_service.dart';
@@ -2059,6 +2060,44 @@ onTap: () async {
                                     ), 
                                   ], 
                                 ),
+
+
+                                const SizedBox(height: 10),
+
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _actionButton(
+                                        icon: Icons.receipt_long_rounded,
+                                        title: 'Bill Payment',
+                                        color: orangeColor,
+                                        onTap: () async {
+                                          await Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  const BillPaymentScreen(),
+                                            ),
+                                          );
+
+                                          if (!mounted) return;
+
+                                          await _refreshDashboard();
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    const Expanded(
+                                      child: SizedBox(),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    const Expanded(
+                                      child: SizedBox(),
+                                    ),
+                                  ],
+                                ),
+
+
 
                   const SizedBox(height: 30),
 
