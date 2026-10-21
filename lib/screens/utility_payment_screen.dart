@@ -351,17 +351,16 @@ class _UtilityPaymentScreenState
                                 ),
                               )
                             : const Icon(Icons.lock_outline),
-                        label: Text(
-                          isPaying
-                              ? 'Processing payment...'
-                              : 'Confirm and Pay',
-                        ),
+                                label: Text(
+                                  isPaying
+                                      ? AppText.get('processing_payment')
+                                      : AppText.get('confirm_and_pay'),
+                                ),
                       ),
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      'The amount will be deducted from your '
-                      'E-Wallet balance.',
+                        AppText.get('e_wallet_amount_deducted_message'),
                       style: font.copyWith(
                         fontSize: 12,
                         color: theme.colorScheme.onSurfaceVariant,
@@ -387,6 +386,7 @@ class _UtilityPaymentScreenState
       final font = _font(LanguageService.languageNotifier.value);
 
       await showDialog<void>(
+        
         context: context,
         barrierDismissible: false,
         builder: (dialogContext) => AlertDialog(
@@ -396,7 +396,7 @@ class _UtilityPaymentScreenState
             size: 64,
           ),
           title: Text(
-            'Payment Successful!',
+            AppText.get('payment_successful'),
             textAlign: TextAlign.center,
             style: font.copyWith(fontWeight: FontWeight.bold),
           ),
@@ -404,18 +404,29 @@ class _UtilityPaymentScreenState
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                '${_displayUtilityForPopup(utilityType)} bill paid successfully.',
+                AppText.getWithValues(
+                  'utility_bill_paid_successfully',
+                  {
+                    'utility': _displayUtilityForPopup(utilityType),
+                  },
+                ),
                 textAlign: TextAlign.center,
                 style: font,
               ),
               const SizedBox(height: 16),
               Text(
-                'Amount: \$${amount.toStringAsFixed(2)}',
+                AppText.getWithValues(
+                  'amount_label',
+                  {'amount': '\$${amount.toStringAsFixed(2)}'},
+                ),
                 style: font.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               Text(
-                'Reference: $transactionId',
+                AppText.getWithValues(
+                  'reference_label',
+                  {'reference': transactionId},
+                ),
                 textAlign: TextAlign.center,
                 style: font.copyWith(fontSize: 12),
               ),
@@ -426,12 +437,13 @@ class _UtilityPaymentScreenState
               width: double.infinity,
               child: FilledButton(
                 onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('Done'),
+                child: Text(AppText.get('done')),
               ),
             ),
           ],
         ),
       );
+
     }
 
     String _displayUtilityForPopup(String type) {
@@ -697,7 +709,7 @@ class _UtilityPaymentScreenState
                               onPressed: () =>
                                   _showBillPreview(bill),
                               icon: const Icon(Icons.receipt_long),
-                              label: const Text('Review and Pay'),
+                              label: Text(AppText.get('review_and_pay')),
                             ),
                           ),
                         ],

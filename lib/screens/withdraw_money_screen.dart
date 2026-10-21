@@ -344,14 +344,14 @@ class _WithdrawMoneyScreenState
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: Colors.orange.withValues(
+                  color: Colors.red.withValues(
                     alpha: 0.12,
                   ),
                   borderRadius: BorderRadius.circular(13),
                 ),
                 child: const Icon(
                   Icons.account_balance_rounded,
-                  color: Colors.orange,
+                  color: Colors.red,
                 ),
               ),
               const SizedBox(width: 12),
@@ -382,7 +382,7 @@ class _WithdrawMoneyScreenState
                   AppText.get('amount'),
                   '\$${amount.toStringAsFixed(2)}',
                   Icons.attach_money_rounded,
-                  Colors.orange,
+                  Colors.red,
                 ),
                 const SizedBox(height: 12),
                 _reviewItem(
@@ -824,7 +824,7 @@ class _WithdrawMoneyScreenState
     final progressColor = progress >= 0.9
         ? Colors.red
         : progress >= 0.7
-            ? Colors.orange
+            ? Colors.red
             : Colors.green;
 
     return Container(
@@ -950,7 +950,7 @@ class _WithdrawMoneyScreenState
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
-                        Colors.orange,
+                        Colors.red,
                         Theme.of(context).colorScheme.primary,
                       ],
                       begin: Alignment.topLeft,
@@ -959,7 +959,7 @@ class _WithdrawMoneyScreenState
                     borderRadius: BorderRadius.circular(26),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.orange.withValues(
+                        color: Colors.red.withValues(
                           alpha: 0.22,
                         ),
                         blurRadius: 18,
@@ -1123,7 +1123,7 @@ class _WithdrawMoneyScreenState
                 _sectionTitle(
                   AppText.get('amount'),
                   Icons.attach_money_rounded,
-                  Colors.orange,
+                  Colors.red,
                 ),
 
                 const SizedBox(height: 12),
@@ -1142,13 +1142,13 @@ class _WithdrawMoneyScreenState
                     label: AppText.get('amount'),
                     hint: AppText.get('enter_amount'),
                     icon: Icons.attach_money_rounded,
-                    iconColor: Colors.orange,
+                    iconColor: Colors.red,
                   ).copyWith(
                     prefixText: '\$ ',
                     prefixStyle: appFont.copyWith(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: Colors.orange,
+                      color: Colors.red,
                     ),
                   ),
                 ),
@@ -1165,7 +1165,7 @@ class _WithdrawMoneyScreenState
                         _isProcessing ? null : _withdrawMoney,
                     style: ElevatedButton.styleFrom(
                       elevation: 0,
-                      backgroundColor: Colors.orange,
+                      backgroundColor: Colors.red,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(17),

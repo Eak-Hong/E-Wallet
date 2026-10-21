@@ -1,4 +1,3 @@
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -12,16 +11,13 @@ class PhoneTopUpScreen extends StatefulWidget {
   const PhoneTopUpScreen({super.key});
 
   @override
-  State<PhoneTopUpScreen> createState() =>
-      _PhoneTopUpScreenState();
+  State<PhoneTopUpScreen> createState() => _PhoneTopUpScreenState();
 }
 
 class _PhoneTopUpScreenState extends State<PhoneTopUpScreen> {
-  final TextEditingController _phoneController =
-      TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
 
-  final TextEditingController _amountController =
-      TextEditingController();
+  final TextEditingController _amountController = TextEditingController();
 
   String _operator = '';
   bool _isProcessing = false;
@@ -51,21 +47,58 @@ class _PhoneTopUpScreenState extends State<PhoneTopUpScreen> {
   }
 
   void _detectOperator(String value) {
-    final normalized =
-        UtilityBillService.normalizePhoneNumber(value);
+    final normalized = UtilityBillService.normalizePhoneNumber(value);
 
     String detected = '';
 
     // Only map prefixes configured for this project.
-    if (normalized.startsWith('011')) {
+    if ([
+      '011',
+      '012',
+      '014',
+      '017',
+      '061',
+      '076',
+      '077',
+      '078',
+      '079',
+      '085',
+      '089',
+      '092',
+      '095',
+      '099',
+    ].any((prefix) => normalized.startsWith(prefix))) {
       detected = 'Cellcard';
-    } else if (normalized.startsWith('017')) {
+    } else if ([
+      '010',
+      '015',
+      '016',
+      '069',
+      '070',
+      '081',
+      '086',
+      '087',
+      '093',
+      '096',
+      '098',
+    ].any((prefix) => normalized.startsWith(prefix))) {
       detected = 'Smart';
+    } else if ([
+      '031',
+      '060',
+      '066',
+      '067',
+      '068',
+      '071',
+      '088',
+      '090',
+      '097',
+    ].any((prefix) => normalized.startsWith(prefix))) {
+      detected = 'Metfone';
     }
 
     setState(() {
       _operator = detected;
-      
     });
   }
 
@@ -74,9 +107,7 @@ class _PhoneTopUpScreenState extends State<PhoneTopUpScreen> {
 
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _confirmTopUp() async {
@@ -85,24 +116,19 @@ class _PhoneTopUpScreenState extends State<PhoneTopUpScreen> {
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
-      _showMessage('Please sign in before making a top-up.');
+      _showMessage(AppText.get('phone_top_up_sign_in_required'));
       return;
     }
 
     final phone = _phoneController.text.trim();
-    final amount = double.tryParse(
-      _amountController.text.trim(),
-    );
+    final amount = double.tryParse(_amountController.text.trim());
 
     String provider;
 
     try {
-      provider =
-          UtilityBillService.detectPhoneProvider(phone);
+      provider = UtilityBillService.detectPhoneProvider(phone);
     } catch (e) {
-      _showMessage(
-        e.toString().replaceFirst('Exception: ', ''),
-      );
+      _showMessage(e.toString().replaceFirst('Exception: ', ''));
       return;
     }
 
@@ -111,14 +137,16 @@ class _PhoneTopUpScreenState extends State<PhoneTopUpScreen> {
         amount < 1 ||
         amount > UtilityBillService.maximumTransactionAmount) {
       _showMessage(
-        'Enter an amount between \$1.00 and '
-        '\$${UtilityBillService.maximumTransactionAmount.toStringAsFixed(2)}.',
+        AppText.getWithValues('phone_top_up_amount_invalid', {
+          'minimum': '\$1.00',
+          'maximum':
+              '\$${UtilityBillService.maximumTransactionAmount.toStringAsFixed(2)}',
+        }),
       );
       return;
     }
 
-    final normalizedPhone =
-        UtilityBillService.normalizePhoneNumber(phone);
+    final normalizedPhone = UtilityBillService.normalizePhoneNumber(phone);
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -130,29 +158,24 @@ class _PhoneTopUpScreenState extends State<PhoneTopUpScreen> {
 
             return AlertDialog(
               title: Text(
-                'Confirm Phone Top-Up',
-                style: font.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                AppText.get('confirm_phone_top_up'),
+                style: font.copyWith(fontWeight: FontWeight.bold),
               ),
               content: Text(
-                'Provider: $provider\n'
-                'Phone number: $normalizedPhone\n'
-                'Amount: \$${amount.toStringAsFixed(2)}\n\n'
-                'This amount will be deducted from your '
-                'E-Wallet balance.',
+                '${AppText.getWithValues('provider_label', {'provider': provider})}\n'
+                '${AppText.getWithValues('phone_number_label', {'phone': normalizedPhone})}\n'
+                '${AppText.getWithValues('amount_label', {'amount': '\$${amount.toStringAsFixed(2)}'})}\n\n'
+                '${AppText.get('phone_top_up_balance_notice')}',
                 style: font,
               ),
               actions: [
                 TextButton(
-                  onPressed: () =>
-                      Navigator.pop(dialogContext, false),
+                  onPressed: () => Navigator.pop(dialogContext, false),
                   child: Text(_t('close'), style: font),
                 ),
                 FilledButton(
-                  onPressed: () =>
-                      Navigator.pop(dialogContext, true),
-                  child: Text('Confirm and Pay', style: font),
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: Text(AppText.get('confirm_and_pay'), style: font),
                 ),
               ],
             );
@@ -168,38 +191,33 @@ class _PhoneTopUpScreenState extends State<PhoneTopUpScreen> {
     });
 
     try {
-      final transactionId =
-        await UtilityBillService.topUpPhone(
-      userId: user.uid,
-      phoneNumber: normalizedPhone,
-      amount: amount,
-    );
+      final transactionId = await UtilityBillService.topUpPhone(
+        userId: user.uid,
+        phoneNumber: normalizedPhone,
+        amount: amount,
+      );
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    final pushSent =
-        await OneSignalPaymentService.sendForTransaction(
-      transactionId: transactionId,
-    );
+      final pushSent = await OneSignalPaymentService.sendForTransaction(
+        transactionId: transactionId,
+      );
 
-    debugPrint(
-      'Phone Top-Up OneSignal push accepted: $pushSent',
-    );
+      debugPrint('Phone Top-Up OneSignal push accepted: $pushSent');
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    _amountController.clear();
+      _amountController.clear();
 
-    _showMessage(
-      'Payment recorded successfully. '
-      'Reference: $transactionId',
-    );
+      _showMessage(
+        AppText.getWithValues('phone_top_up_success', {
+          'reference': transactionId,
+        }),
+      );
     } catch (e) {
       if (!mounted) return;
 
-      _showMessage(
-        e.toString().replaceFirst('Exception: ', ''),
-      );
+      _showMessage(e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) {
         setState(() {
@@ -240,10 +258,8 @@ class _PhoneTopUpScreenState extends State<PhoneTopUpScreen> {
         return Scaffold(
           appBar: AppBar(
             title: Text(
-              _t('phone_top_up'),
-              style: font.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+              AppText.get('phone_top_up'),
+              style: font.copyWith(fontWeight: FontWeight.bold),
             ),
           ),
           body: SafeArea(
@@ -339,9 +355,7 @@ class _PhoneTopUpScreenState extends State<PhoneTopUpScreen> {
                                 : _tv('detected_operator', {
                                     'operator': _operator,
                                   }),
-                            style: font.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: font.copyWith(fontWeight: FontWeight.w600),
                           ),
                         ),
                         if (_operator.isNotEmpty)
@@ -363,8 +377,7 @@ class _PhoneTopUpScreenState extends State<PhoneTopUpScreen> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: _amountController,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(
+                    keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
                     decoration: _decoration(
@@ -379,57 +392,23 @@ class _PhoneTopUpScreenState extends State<PhoneTopUpScreen> {
                     width: double.infinity,
                     height: 52,
                     child: FilledButton.icon(
-                      onPressed:
-                          _isProcessing ? null : _confirmTopUp,
+                      onPressed: _isProcessing ? null : _confirmTopUp,
                       icon: _isProcessing
                           ? const SizedBox(
                               width: 18,
                               height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                              ),
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.account_balance_wallet),
                       label: Text(
                         _isProcessing
-                            ? 'Processing payment...'
-                            : 'Confirm Phone Top-Up',
-                        style: font.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                            ? AppText.get('processing_payment')
+                            : AppText.get('confirm_phone_top_up'),
+                        style: font.copyWith(fontWeight: FontWeight.bold),
                       ),
                     ),
                   ),
                   const SizedBox(height: 18),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.secondaryContainer,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          color: theme.colorScheme.onSecondaryContainer,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'This records an internal E-Wallet payment. '
-                            'It does not recharge the mobile carrier '
-                            'account automatically.',
-                            style: font.copyWith(
-                              fontSize: 12,
-                              color: theme.colorScheme.onSecondaryContainer,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),

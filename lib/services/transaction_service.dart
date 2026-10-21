@@ -3,25 +3,11 @@ import 'package:flutter/foundation.dart';
 import 'wallet_service.dart';
 
 class TransactionService {
-  // ============================================================
-  // FIRESTORE
-  // ============================================================
-
-  static final FirebaseFirestore _firestore =
-      FirebaseFirestore.instance;
-
-  // ============================================================
-  // LOCAL CACHE
-  // ============================================================
+  static final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   static final List<Map<String, dynamic>> transactions = [];
 
-  // ============================================================
-  // TRANSACTION COLLECTION
-  // ============================================================
-
-  static CollectionReference<Map<String, dynamic>>
-      _transactionCollection() {
+  static CollectionReference<Map<String, dynamic>> _transactionCollection() {
     return _firestore.collection('transactions');
   }
 
@@ -45,92 +31,45 @@ class TransactionService {
     }
 
     try {
-      // ----------------------------------------------------------
-      // GET USER WALLET ID
-      // ----------------------------------------------------------
-
-      final String walletId =
-          await WalletService.getWalletId(userId);
-
-      // ----------------------------------------------------------
-      // GET RELATED USER WALLET ID
-      // ----------------------------------------------------------
+      final String walletId = await WalletService.getWalletId(userId);
 
       String relatedWalletId = '';
 
-      if (relatedUserId != null &&
-          relatedUserId.isNotEmpty) {
-        relatedWalletId =
-            await WalletService.getWalletId(relatedUserId);
+      if (relatedUserId != null && relatedUserId.isNotEmpty) {
+        relatedWalletId = await WalletService.getWalletId(relatedUserId);
       }
 
-      // ----------------------------------------------------------
-      // TRANSACTION DATA
-      // ----------------------------------------------------------
-
       final Map<String, dynamic> transactionData = {
-        // Internal Firebase identity
         'userId': userId,
-
-        // User-facing wallet identity
         'walletId': walletId,
-
-        // Transaction information
         'title': title,
         'amount': amount,
         'type': type,
         'method': method,
         'status': status,
-
-        // Server time
         'date': FieldValue.serverTimestamp(),
       };
 
-      // ----------------------------------------------------------
-      // RELATED USER
-      // ----------------------------------------------------------
-
-      if (relatedUserId != null &&
-          relatedUserId.isNotEmpty) {
-        transactionData['relatedUserId'] =
-            relatedUserId;
-
-        transactionData['relatedWalletId'] =
-            relatedWalletId;
+      if (relatedUserId != null && relatedUserId.isNotEmpty) {
+        transactionData['relatedUserId'] = relatedUserId;
+        transactionData['relatedWalletId'] = relatedWalletId;
       }
 
-      // ----------------------------------------------------------
-      // BANK INFORMATION
-      // ----------------------------------------------------------
-
-      if (bankName != null &&
-          bankName.isNotEmpty) {
-        transactionData['bankName'] =
-            bankName;
+      if (bankName != null && bankName.isNotEmpty) {
+        transactionData['bankName'] = bankName;
       }
 
-      if (bankAccountNumber != null &&
-          bankAccountNumber.isNotEmpty) {
-        transactionData['bankAccountNumber'] =
-            bankAccountNumber;
+      if (bankAccountNumber != null && bankAccountNumber.isNotEmpty) {
+        transactionData['bankAccountNumber'] = bankAccountNumber;
       }
 
-      // ----------------------------------------------------------
-      // CREATE TRANSACTION DOCUMENT
-      // ----------------------------------------------------------
-
-      final String transactionId =
-          'TX-${DateTime.now().millisecondsSinceEpoch}';
-
+      // Use a Firestore-generated ID to avoid timestamp ID collisions.
       final DocumentReference<Map<String, dynamic>> docRef =
-          _transactionCollection().doc(transactionId);
+          _transactionCollection().doc();
 
       await docRef.set(transactionData);
 
-      // ----------------------------------------------------------
-      // LOCAL CACHE
-      // ----------------------------------------------------------
-
+      // Add a local copy with a usable DateTime.
       transactions.insert(0, {
         ...transactionData,
         'id': docRef.id,
@@ -138,74 +77,69 @@ class TransactionService {
       });
 
       return docRef.id;
-      } catch (e, stackTrace) {
+    } catch (e, stackTrace) {
       debugPrint('Error adding transaction: $e');
       debugPrint('Stack trace: $stackTrace');
-        rethrow;
-      }
+      rethrow;
+    }
   }
 
   // ============================================================
   // LOAD TRANSACTIONS
   // ============================================================
 
-  static Future<void> loadTransactions(
-    String userId,
-  ) async {
+  static Future<void> loadTransactions(String userId) async {
     if (userId.isEmpty) {
+      transactions.clear();
       return;
     }
 
     try {
       final QuerySnapshot<Map<String, dynamic>> snapshot =
           await _transactionCollection()
-              .where(
-                'userId',
-                isEqualTo: userId,
-              )
+              .where('userId', isEqualTo: userId)
               .get();
 
-      transactions.clear();
+      final List<Map<String, dynamic>> loadedTransactions = [];
 
       for (final doc in snapshot.docs) {
-        final Map<String, dynamic> data =
-            doc.data();
+        final Map<String, dynamic> data = doc.data();
+        final dynamic rawDate = data['date'];
 
-        DateTime date;
+        DateTime transactionDate;
 
-        final dynamic timestamp =
-            data['date'];
-
-        if (timestamp is Timestamp) {
-          date = timestamp.toDate();
+        if (rawDate is Timestamp) {
+          transactionDate = rawDate.toDate();
+        } else if (rawDate is DateTime) {
+          transactionDate = rawDate;
+        } else if (rawDate is String) {
+          transactionDate =
+              DateTime.tryParse(rawDate) ??
+              DateTime.fromMillisecondsSinceEpoch(0);
         } else {
-          date = DateTime.now();
+          // Missing server timestamps are not counted as today's activity.
+          transactionDate = DateTime.fromMillisecondsSinceEpoch(0);
         }
 
-        transactions.add({
+        loadedTransactions.add({
           ...data,
           'id': doc.id,
-          'date': date,
+          'date': transactionDate,
         });
       }
 
-      // ----------------------------------------------------------
-      // NEWEST FIRST
-      // ----------------------------------------------------------
+      loadedTransactions.sort((a, b) {
+        final DateTime dateA = a['date'] as DateTime;
+        final DateTime dateB = b['date'] as DateTime;
+        return dateB.compareTo(dateA);
+      });
 
-      transactions.sort(
-        (a, b) {
-          final DateTime dateA =
-              a['date'] as DateTime;
-
-          final DateTime dateB =
-              b['date'] as DateTime;
-
-          return dateB.compareTo(dateA);
-        },
-      );
-    } catch (e) {
+      transactions
+        ..clear()
+        ..addAll(loadedTransactions);
+    } catch (e, stackTrace) {
       debugPrint('Error loading transactions: $e');
+      debugPrint('Stack trace: $stackTrace');
     }
   }
 
@@ -213,10 +147,7 @@ class TransactionService {
   // GET USER TRANSACTIONS
   // ============================================================
 
-  static List<Map<String, dynamic>>
-      getUserTransactions(
-    String userId,
-  ) {
+  static List<Map<String, dynamic>> getUserTransactions(String userId) {
     return transactions.where((transaction) {
       return transaction['userId'] == userId;
     }).toList();

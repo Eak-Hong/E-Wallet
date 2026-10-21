@@ -125,12 +125,12 @@ class _NotificationScreenState extends State<NotificationScreen> {
       case 'utility_payment':
       case 'utility bill':
       case 'utility_bill':
-        return 'Utility Bill Payment Successful';
+        return AppText.get('utility_bill_payment_successful');
 
       case 'phone_top_up':
       case 'phone_topup':
       case 'phone-top-up':
-        return 'Phone Top-Up Successful';
+        return AppText.get('phone_top_up_successful');
 
       default:
         return AppText.get('notifications');
@@ -147,8 +147,6 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
     final String personName = notification['personName']?.toString() ?? '';
 
-    final String savedMessage = notification['message']?.toString() ?? '';
-
     final dynamic amountData = notification['amount'];
 
     final double amount = amountData is num
@@ -159,46 +157,58 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
     switch (type) {
       case 'received':
-        return AppText.get('received_notification_message')
-            .replaceAll('{amount}', formattedAmount)
-            .replaceAll('{name}', personName);
+        return AppText.getWithValues('received_notification_message', {
+          'amount': formattedAmount,
+          'name': personName,
+        });
 
       case 'sent':
-        return AppText.get('sent_notification_message')
-            .replaceAll('{amount}', formattedAmount)
-            .replaceAll('{name}', personName);
+        return AppText.getWithValues('sent_notification_message', {
+          'amount': formattedAmount,
+          'name': personName,
+        });
 
       case 'added':
       case 'add_money':
       case 'add_money_success':
-        return AppText.get('money_added_message')
-            .replaceAll('{amount}', formattedAmount)
-            .replaceAll('{method}', personName);
+        return AppText.getWithValues('money_added_message', {
+          'amount': formattedAmount,
+          'method': personName,
+        });
 
       case 'withdrawn':
       case 'withdraw':
       case 'withdraw_money':
       case 'withdraw_money_success':
-        return AppText.get('money_withdrawn_message')
-            .replaceAll('{amount}', formattedAmount)
-            .replaceAll('{method}', personName);
+        return AppText.getWithValues('money_withdrawn_message', {
+          'amount': formattedAmount,
+          'name': personName,
+        });
 
       case 'utility_payment':
       case 'utility bill':
       case 'utility_bill':
-        return savedMessage.isNotEmpty
-            ? savedMessage
-            : '${personName.isEmpty ? 'Utility Bill' : personName} '
-                  'payment of $formattedAmount was successful.';
+        return AppText.getWithValues(
+          'utility_bill_payment_notification_message',
+          {
+            'bill': personName.isEmpty
+                ? AppText.get('utility_bill')
+                : personName,
+            'amount': formattedAmount,
+          },
+        );
 
       case 'phone_top_up':
       case 'phone_topup':
       case 'phone-top-up':
-        return savedMessage.isNotEmpty
-            ? savedMessage
-            : 'Phone top-up of $formattedAmount was recorded successfully.';
+        return AppText.getWithValues('phone_top_up_recorded_successfully', {
+          'amount': amount.toStringAsFixed(2),
+          'person': personName.isEmpty ? AppText.get('your_phone') : personName,
+        });
 
       default:
+        final String savedMessage = notification['message']?.toString() ?? '';
+
         return savedMessage.isNotEmpty
             ? savedMessage
             : 'Your transaction of $formattedAmount was completed.';
