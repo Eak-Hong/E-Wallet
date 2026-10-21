@@ -131,157 +131,180 @@ app.post("/test-onesignal", async (req, res) => {
 // SEND TRANSFER NOTIFICATION
 // ============================================================
 
-app.post("/send-transfer-notification", async (req, res) => {
-  try {
-    // ----------------------------------------------------------
-    // 1. Verify Firebase Authentication token
-    // ----------------------------------------------------------
 
-    const authHeader = req.headers.authorization || "";
+    app.post("/send-transfer-notification", async (req, res) => {
+      try {
+        // 1. Verify Firebase Authentication token.
+        const authHeader = req.headers.authorization || "";
 
-    if (!authHeader.startsWith("Bearer ")) {
-      return res.status(401).json({
-        success: false,
-        message: "Missing authentication token.",
-      });
-    }
+        if (!authHeader.startsWith("Bearer ")) {
+          return res.status(401).json({
+            success: false,
+            message: "Missing authentication token.",
+          });
+        }
 
-    const idToken = authHeader.substring(7);
+        const idToken = authHeader.substring(7);
+        const decodedToken = await auth.verifyIdToken(idToken);
+        const senderId = decodedToken.uid;
 
-    const decodedToken = await auth.verifyIdToken(idToken);
+        // 2. Validate transfer information.
+        const { receiverId, amount } = req.body;
 
-    // IMPORTANT:
-    // The sender ID comes from the verified Firebase token.
-    const senderId = decodedToken.uid;
+        if (
+          typeof receiverId !== "string" ||
+          !receiverId.trim()
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Receiver ID is required.",
+          });
+        }
 
-    // ----------------------------------------------------------
-    // 2. Get transfer information
-    // ----------------------------------------------------------
+        if (
+          typeof amount !== "number" ||
+          !Number.isFinite(amount) ||
+          amount <= 0
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Valid transfer amount is required.",
+          });
+        }
 
-    const {receiverId, amount} = req.body;
+        if (senderId === receiverId) {
+          return res.status(400).json({
+            success: false,
+            message: "Sender and receiver cannot be the same.",
+          });
+        }
 
-    if (!receiverId) {
-      return res.status(400).json({
-        success: false,
-        message: "Receiver ID is required.",
-      });
-    }
+        // 3. Read both user profiles.
+        const receiverDoc = await db
+          .collection("users")
+          .doc(receiverId)
+          .get();
 
-    if (typeof amount !== "number" || amount <= 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Valid transfer amount is required.",
-      });
-    }
+        if (!receiverDoc.exists) {
+          return res.status(404).json({
+            success: false,
+            message: "Receiver account not found.",
+          });
+        }
 
-    if (senderId === receiverId) {
-      return res.status(400).json({
-        success: false,
-        message: "Sender and receiver cannot be the same.",
-      });
-    }
+        const senderDoc = await db
+          .collection("users")
+          .doc(senderId)
+          .get();
 
-    // ----------------------------------------------------------
-    // 3. Check receiver exists
-    // ----------------------------------------------------------
+        if (!senderDoc.exists) {
+          return res.status(404).json({
+            success: false,
+            message: "Sender account not found.",
+          });
+        }
 
-    const receiverDoc = await db
-        .collection("users")
-        .doc(receiverId)
-        .get();
+        const senderData = senderDoc.data() || {};
+        const receiverData = receiverDoc.data() || {};
 
-    if (!receiverDoc.exists) {
-      return res.status(404).json({
-        success: false,
-        message: "Receiver account not found.",
-      });
-    }
+        const senderName = senderData.fullName || "Someone";
+        const receiverName =
+          receiverData.fullName || "the recipient";
 
-    // ----------------------------------------------------------
-    // 4. Get sender information from Firestore
-    // ----------------------------------------------------------
-
-    const senderDoc = await db
-        .collection("users")
-        .doc(senderId)
-        .get();
-
-    if (!senderDoc.exists) {
-      return res.status(404).json({
-        success: false,
-        message: "Sender account not found.",
-      });
-    }
-
-    const senderData = senderDoc.data() || {};
-    const senderName = senderData.fullName || "Someone";
-
-    // ----------------------------------------------------------
-    // 5. Send OneSignal push notification
-    // ----------------------------------------------------------
-
-    const response = await fetch(
-        "https://api.onesignal.com/notifications",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Key ${oneSignalApiKey}`,
-          },
-          body: JSON.stringify({
-            app_id: oneSignalAppId,
-
-            include_aliases: {
-              external_id: [receiverId],
+        // Helper: send a push notification to a Firebase UID
+        // registered as a OneSignal external_id.
+        async function sendPushNotification({
+          externalId,
+          title,
+          message,
+        }) {
+          const response = await fetch(
+            "https://api.onesignal.com/notifications",
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Key ${oneSignalApiKey}`,
+              },
+              body: JSON.stringify({
+                app_id: oneSignalAppId,
+                include_aliases: {
+                  external_id: [externalId],
+                },
+                target_channel: "push",
+                headings: {
+                  en: title,
+                },
+                contents: {
+                  en: message,
+                },
+              }),
             },
+          );
 
-            target_channel: "push",
+          const data = await response.json();
 
-            headings: {
-              en: "Money Received",
-            },
+          if (!response.ok) {
+            const error = new Error(
+              `OneSignal request failed for "${title}".`,
+            );
+            error.status = response.status;
+            error.details = data;
+            throw error;
+          }
 
-            contents: {
-              en:
-                `${senderName} sent you $${amount.toFixed(2)}`,
-            },
-          }),
-        },
-    );
+          return data;
+        }
 
-    const data = await response.json();
+        // 4. Send the existing receiver notification first.
+        const receiverNotification = await sendPushNotification({
+          externalId: receiverId,
+          title: "Money Received",
+          message:
+            `${senderName} sent you $${amount.toFixed(2)}`,
+        });
 
-    console.log("OneSignal transfer response:", data);
+        console.log(
+          "OneSignal receiver notification response:",
+          receiverNotification,
+        );
 
-    // ----------------------------------------------------------
-    // 6. Handle OneSignal response
-    // ----------------------------------------------------------
+        // 5. Send a confirmation push to the sender.
+        const senderNotification = await sendPushNotification({
+          externalId: senderId,
+          title: "Money Sent",
+          message:
+            `You sent $${amount.toFixed(2)} to ${receiverName}`,
+        });
 
-    if (!response.ok) {
-      return res.status(response.status).json({
-        success: false,
-        message: "OneSignal request failed.",
-        error: data,
-      });
-    }
+        console.log(
+          "OneSignal sender notification response:",
+          senderNotification,
+        );
 
-    return res.status(200).json({
-      success: true,
-      message: "Transfer notification sent.",
-      data: data,
+        // 6. Return both notification responses.
+        return res.status(200).json({
+          success: true,
+          message: "Sender and receiver notifications requested.",
+          receiverNotification,
+          senderNotification,
+        });
+      } catch (error) {
+        console.error(
+          "Transfer notification error:",
+          error.message,
+          error.details || "",
+        );
+
+        return res.status(error.status || 500).json({
+          success: false,
+          message: error.message ||
+            "Unable to send transfer notification.",
+          ...(error.details ? { error: error.details } : {}),
+        });
+      }
     });
-  } catch (error) {
-    console.error(
-        "Transfer notification error:",
-        error,
-    );
 
-    return res.status(500).json({
-      success: false,
-      message: "Unable to send transfer notification.",
-    });
-  }
-});
 
         app.get("/test-android", (req, res) => {
         res.json({
