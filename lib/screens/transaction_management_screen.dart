@@ -1,7 +1,9 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:http/http.dart' as http;
 
 class TransactionManagementScreen extends StatefulWidget {
   const TransactionManagementScreen({super.key});
@@ -21,14 +23,11 @@ class _TransactionManagementScreenState
   static const Color navy = Color(0xFF20134D);
   static const Color background = Color(0xFFF5F5FF);
 
-  final TextEditingController _searchController =
-      TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
 
   // Keep this stream stable so typing does not resubscribe to Firestore.
-  late final Stream<QuerySnapshot<Map<String, dynamic>>>
-      _transactionsStream = FirebaseFirestore.instance
-          .collection('transactions')
-          .snapshots();
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _transactionsStream =
+      FirebaseFirestore.instance.collection('transactions').snapshots();
 
   String _searchQuery = '';
   String _statusFilter = 'All';
@@ -156,73 +155,64 @@ class _TransactionManagementScreenState
     return Icons.receipt_long_rounded;
   }
 
-  
-    bool _matches(Map<String, dynamic> data, String id) {
-      String normalize(dynamic value) {
-        return (value ?? '')
-            .toString()
-            .trim()
-            .toLowerCase()
-            .replaceAll('_', ' ')
-            .replaceAll('-', ' ');
-      }
-
-      final search = _searchQuery.trim().toLowerCase();
-
-      // Search transaction ID and all Firestore fields.
-      final searchable = [
-        id,
-        ...data.entries.map(
-          (entry) => '${entry.key} ${entry.value ?? ''}',
-        ),
-      ].join(' ').toLowerCase();
-
-      final matchesSearch =
-          search.isEmpty || searchable.contains(search);
-
-      // STATUS FILTER
-      final status = normalize(data['status']);
-
-      final matchesStatus = switch (_statusFilter) {
-        'Completed' =>
-          ['completed', 'success', 'successful'].contains(status),
-        'Pending' =>
-          ['pending', 'processing'].contains(status),
-        _ => true,
-      };
-
-      // TYPE FILTER
-      final type = normalize(data['type']);
-      final title = normalize(data['title']);
-      final method = normalize(data['method']);
-
-      final typeText = '$type $title $method';
-
-      final matchesType = switch (_typeFilter) {
-        'Transfer' =>
-          typeText.contains('sent'),
-
-        'Deposit' =>
-          typeText.contains('deposit') ||
-          typeText.contains('add money') ||
-          typeText.contains('added') ||
-          typeText.contains('top up') ||
-          typeText.contains('topup'),
-
-        'Withdrawal' =>
-          typeText.contains('withdraw'),
-
-        'Receive' =>
-          typeText.contains('receive') ||
-          typeText.contains('received') ||
-          typeText.contains('receive money'),
-
-        _ => true,
-      };
-
-      return matchesSearch && matchesStatus && matchesType;
+  bool _matches(Map<String, dynamic> data, String id) {
+    String normalize(dynamic value) {
+      return (value ?? '')
+          .toString()
+          .trim()
+          .toLowerCase()
+          .replaceAll('_', ' ')
+          .replaceAll('-', ' ');
     }
 
+    final search = _searchQuery.trim().toLowerCase();
+
+    // Search transaction ID and all Firestore fields.
+    final searchable = [
+      id,
+      ...data.entries.map((entry) => '${entry.key} ${entry.value ?? ''}'),
+    ].join(' ').toLowerCase();
+
+    final matchesSearch = search.isEmpty || searchable.contains(search);
+
+    // STATUS FILTER
+    final status = normalize(data['status']);
+
+    final matchesStatus = switch (_statusFilter) {
+      'Completed' => ['completed', 'success', 'successful'].contains(status),
+      'Pending' => ['pending', 'processing'].contains(status),
+      _ => true,
+    };
+
+    // TYPE FILTER
+    final type = normalize(data['type']);
+    final title = normalize(data['title']);
+    final method = normalize(data['method']);
+
+    final typeText = '$type $title $method';
+
+    final matchesType = switch (_typeFilter) {
+      'Transfer' => typeText.contains('sent'),
+
+      'Deposit' =>
+        typeText.contains('deposit') ||
+            typeText.contains('add money') ||
+            typeText.contains('added') ||
+            typeText.contains('top up') ||
+            typeText.contains('topup'),
+
+      'Withdrawal' => typeText.contains('withdraw'),
+
+      'Receive' =>
+        typeText.contains('receive') ||
+            typeText.contains('received') ||
+            typeText.contains('receive money'),
+
+      _ => true,
+    };
+
+    return matchesSearch && matchesStatus && matchesType;
+  }
 
   void _resetFilters() {
     _searchController.clear();
@@ -240,7 +230,7 @@ class _TransactionManagementScreenState
     required List<Color> colors,
   }) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: colors,
@@ -257,28 +247,33 @@ class _TransactionManagementScreenState
         ],
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.20),
               borderRadius: BorderRadius.circular(13),
             ),
-            child: Icon(icon, color: Colors.white, size: 23),
+            child: Icon(icon, color: Colors.white, size: 20),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
           Text(
             value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 25,
+              fontSize: 22,
               fontWeight: FontWeight.bold,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: Colors.white,
               fontSize: 12,
@@ -300,17 +295,12 @@ class _TransactionManagementScreenState
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: color.withValues(alpha: 0.30),
-        ),
+        border: Border.all(color: color.withValues(alpha: 0.30)),
       ),
       child: DropdownButtonFormField<String>(
         initialValue: value,
         isExpanded: true,
-        icon: Icon(
-          Icons.keyboard_arrow_down_rounded,
-          color: color,
-        ),
+        icon: Icon(Icons.keyboard_arrow_down_rounded, color: color),
         decoration: InputDecoration(
           prefixIcon: Icon(Icons.filter_list_rounded, color: color),
           contentPadding: const EdgeInsets.symmetric(
@@ -325,10 +315,7 @@ class _TransactionManagementScreenState
             child: Text(
               item,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
           );
         }).toList(),
@@ -339,16 +326,11 @@ class _TransactionManagementScreenState
 
   Widget _pill(String text, Color color, {IconData? icon}) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 9,
-        vertical: 6,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.11),
         borderRadius: BorderRadius.circular(30),
-        border: Border.all(
-          color: color.withValues(alpha: 0.22),
-        ),
+        border: Border.all(color: color.withValues(alpha: 0.22)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -402,10 +384,7 @@ class _TransactionManagementScreenState
               const SizedBox(height: 3),
               Text(
                 subtitle,
-                style: const TextStyle(
-                  color: Colors.black54,
-                  fontSize: 12,
-                ),
+                style: const TextStyle(color: Colors.black54, fontSize: 12),
               ),
             ],
           ),
@@ -414,10 +393,7 @@ class _TransactionManagementScreenState
     );
   }
 
-  Widget _transactionCard(
-    String id,
-    Map<String, dynamic> data,
-  ) {
+  Widget _transactionCard(String id, Map<String, dynamic> data) {
     final type = _text(data['type'], 'Transaction');
     final title = _text(data['title'], type);
     final status = _text(data['status'], 'Unknown');
@@ -430,9 +406,7 @@ class _TransactionManagementScreenState
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(19),
-        border: Border.all(
-          color: typeColor.withValues(alpha: 0.18),
-        ),
+        border: Border.all(color: typeColor.withValues(alpha: 0.18)),
         boxShadow: [
           BoxShadow(
             color: typeColor.withValues(alpha: 0.07),
@@ -457,18 +431,11 @@ class _TransactionManagementScreenState
                   height: 48,
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [
-                        typeColor,
-                        typeColor.withValues(alpha: 0.65),
-                      ],
+                      colors: [typeColor, typeColor.withValues(alpha: 0.65)],
                     ),
                     borderRadius: BorderRadius.circular(15),
                   ),
-                  child: Icon(
-                    _typeIcon(type),
-                    color: Colors.white,
-                    size: 25,
-                  ),
+                  child: Icon(_typeIcon(type), color: Colors.white, size: 25),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -501,11 +468,7 @@ class _TransactionManagementScreenState
                         runSpacing: 5,
                         children: [
                           _pill(type, typeColor),
-                          _pill(
-                            status,
-                            statusColor,
-                            icon: _statusIcon(status),
-                          ),
+                          _pill(status, statusColor, icon: _statusIcon(status)),
                         ],
                       ),
                       const SizedBox(height: 7),
@@ -559,11 +522,7 @@ class _TransactionManagementScreenState
     );
   }
 
-  Widget _detailRow(
-    String label,
-    dynamic value,
-    Color color,
-  ) {
+  Widget _detailRow(String label, dynamic value, Color color) {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 9),
@@ -571,9 +530,7 @@ class _TransactionManagementScreenState
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: color.withValues(alpha: 0.12),
-        ),
+        border: Border.all(color: color.withValues(alpha: 0.12)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -603,6 +560,7 @@ class _TransactionManagementScreenState
   void _showDetails(String id, Map<String, dynamic> data) {
     final type = _text(data['type'], 'Transaction');
     final color = _typeColor(type);
+    final receiptBytes = _decodeReceiptImage(data['receiptImage']);
 
     // Display common fields in a stable order, then show extra fields.
     final Map<String, dynamic> details = {
@@ -636,6 +594,7 @@ class _TransactionManagementScreenState
           'relatedWalletId',
           'bankName',
           'bankAccountNumber',
+          'receiptImage',
           'id',
         ].contains(entry.key))
           entry.key: entry.value,
@@ -644,9 +603,7 @@ class _TransactionManagementScreenState
     showDialog<void>(
       context: context,
       builder: (dialogContext) => Dialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: SingleChildScrollView(
@@ -659,10 +616,7 @@ class _TransactionManagementScreenState
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [
-                        color,
-                        color.withValues(alpha: 0.70),
-                      ],
+                      colors: [color, color.withValues(alpha: 0.70)],
                     ),
                     borderRadius: BorderRadius.circular(18),
                   ),
@@ -701,41 +655,147 @@ class _TransactionManagementScreenState
                   ),
                 ),
                 const SizedBox(height: 18),
+
+                if (receiptBytes != null) ...[
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Uploaded Receipt',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () {
+                      showDialog<void>(
+                        context: context,
+                        builder: (dialogContext) {
+                          return Dialog(
+                            insetPadding: const EdgeInsets.all(16),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Expanded(
+                                        child: Text(
+                                          'Uploaded Receipt',
+                                          style: TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Close',
+                                        icon: const Icon(Icons.close),
+                                        onPressed: () =>
+                                            Navigator.of(dialogContext).pop(),
+                                      ),
+                                    ],
+                                  ),
+                                  Flexible(
+                                    child: InteractiveViewer(
+                                      minScale: 0.5,
+                                      maxScale: 5,
+                                      child: Image.memory(
+                                        receiptBytes,
+                                        fit: BoxFit.contain,
+                                        errorBuilder:
+                                            (context, error, stackTrace) {
+                                              return const Text(
+                                                'Unable to display receipt image.',
+                                              );
+                                            },
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.memory(
+                        receiptBytes,
+                        width: double.infinity,
+                        height: 280,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stackTrace) {
+                          return const Text('Unable to display receipt image.');
+                        },
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 18),
+                ],
+
                 ...details.entries.map((entry) {
                   final key = entry.key;
                   final value = entry.value;
 
                   final fieldColor =
-                      key == 'bankName' ||
-                              key == 'bankAccountNumber'
-                          ? orange
-                          : key == 'relatedUserId' ||
-                                  key == 'relatedWalletId'
-                              ? pink
-                              : key.toLowerCase().contains('wallet')
-                                  ? green
-                                  : key.toLowerCase().contains('user')
-                                      ? blue
-                                      : purple;
+                      key == 'bankName' || key == 'bankAccountNumber'
+                      ? orange
+                      : key == 'relatedUserId' || key == 'relatedWalletId'
+                      ? pink
+                      : key.toLowerCase().contains('wallet')
+                      ? green
+                      : key.toLowerCase().contains('user')
+                      ? blue
+                      : purple;
 
                   return _detailRow(key, value, fieldColor);
                 }),
+
+                if (data['requestType'] == 'add_money' &&
+                    data['requestStatus'] == 'pending' &&
+                    (data['status'] ?? '').toString().toLowerCase() ==
+                        'pending') ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: green,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                      ),
+                      onPressed: () =>
+                          _approveAddMoneyRequest(id, dialogContext),
+                      icon: const Icon(Icons.check_circle_outline_rounded),
+                      label: const Text('Confirm Add Money'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 const SizedBox(height: 6),
+
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(
                       backgroundColor: color,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 13,
-                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(13),
                       ),
                     ),
-                    onPressed: () =>
-                        Navigator.of(dialogContext).pop(),
+                    onPressed: () => Navigator.of(dialogContext).pop(),
                     icon: const Icon(Icons.check_rounded),
                     label: const Text('Close Details'),
                   ),
@@ -746,6 +806,109 @@ class _TransactionManagementScreenState
         ),
       ),
     );
+  }
+
+  Future<void> _approveAddMoneyRequest(
+    String requestId,
+    BuildContext dialogContext,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: dialogContext,
+      builder: (context) => AlertDialog(
+        title: const Text('Confirm Add Money'),
+        content: const Text(
+          'Approve this request and add the amount to the user’s wallet?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        throw Exception('Please sign in again.');
+      }
+
+      final token = await user.getIdToken(true);
+      if (token == null || token.isEmpty) {
+        throw Exception('Unable to authenticate. Please sign in again.');
+      }
+
+      final uri = Uri.parse(
+        'https://ewallet-onesignal-backend.onrender.com/approve-add-money-request',
+      );
+
+      final response = await http.post(
+        uri,
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'requestId': requestId}),
+      );
+
+      final Map<String, dynamic> result =
+          jsonDecode(response.body) as Map<String, dynamic>;
+
+      if (response.statusCode < 200 ||
+          response.statusCode >= 300 ||
+          result['success'] != true) {
+        throw Exception(
+          result['message']?.toString() ??
+              'Unable to approve Add Money request.',
+        );
+      }
+
+      if (!mounted) return;
+
+      if (dialogContext.mounted) {
+        Navigator.of(dialogContext).pop();
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result['message']?.toString() ?? 'Add Money request approved.',
+          ),
+          backgroundColor: green,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Uint8List? _decodeReceiptImage(dynamic value) {
+    if (value is! String || !value.startsWith('data:image/')) {
+      return null;
+    }
+
+    final commaIndex = value.indexOf(',');
+    if (commaIndex < 0) return null;
+
+    try {
+      return base64Decode(value.substring(commaIndex + 1));
+    } catch (_) {
+      return null;
+    }
   }
 
   Widget _statePanel({
@@ -762,14 +925,9 @@ class _TransactionManagementScreenState
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: color.withValues(alpha: 0.2),
-          ),
+          border: Border.all(color: color.withValues(alpha: 0.2)),
           boxShadow: [
-            BoxShadow(
-              color: color.withValues(alpha: 0.08),
-              blurRadius: 20,
-            ),
+            BoxShadow(color: color.withValues(alpha: 0.08), blurRadius: 20),
           ],
         ),
         child: Column(
@@ -797,15 +955,9 @@ class _TransactionManagementScreenState
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.black54,
-                fontSize: 13,
-              ),
+              style: const TextStyle(color: Colors.black54, fontSize: 13),
             ),
-            if (action != null) ...[
-              const SizedBox(height: 15),
-              action,
-            ],
+            if (action != null) ...[const SizedBox(height: 15), action],
           ],
         ),
       ),
@@ -832,8 +984,7 @@ class _TransactionManagementScreenState
             return _statePanel(
               icon: Icons.cloud_off_rounded,
               title: 'Unable to load transactions',
-              subtitle:
-                  'Check your connection and access permissions.',
+              subtitle: 'Check your connection and access permissions.',
               color: Colors.red,
               action: FilledButton.icon(
                 onPressed: () => setState(() {}),
@@ -853,59 +1004,49 @@ class _TransactionManagementScreenState
               action: const SizedBox(
                 width: 26,
                 height: 26,
-                child: CircularProgressIndicator(
-                  strokeWidth: 3,
-                  color: purple,
-                ),
+                child: CircularProgressIndicator(strokeWidth: 3, color: purple),
               ),
             );
           }
 
           final transactions = (snapshot.data?.docs ?? [])
-              .map((doc) => <String, dynamic>{
-                    ...doc.data(),
-                    'id': doc.id,
-                  })
+              .map((doc) => <String, dynamic>{...doc.data(), 'id': doc.id})
               .toList();
 
           final total = transactions.length;
 
           final completed = transactions.where((item) {
-            final status =
-                _text(item['status'], '').toLowerCase();
+            final status = _text(item['status'], '').toLowerCase();
             return status == 'completed' ||
                 status == 'success' ||
                 status == 'successful';
           }).length;
 
           final pending = transactions.where((item) {
-            final status =
-                _text(item['status'], '').toLowerCase();
-            return status == 'pending' ||
-                status == 'processing';
+            final status = _text(item['status'], '').toLowerCase();
+            return status == 'pending' || status == 'processing';
           }).length;
 
           final failed = transactions.where((item) {
-            final status =
-                _text(item['status'], '').toLowerCase();
+            final status = _text(item['status'], '').toLowerCase();
             return status == 'failed' ||
                 status == 'cancelled' ||
                 status == 'canceled';
           }).length;
 
-          final filtered = transactions.where((item) {
-            return _matches(item, item['id'].toString());
-          }).toList()
-            ..sort((a, b) {
-              final dateA = _date(a['date']);
-              final dateB = _date(b['date']);
+          final filtered =
+              transactions.where((item) {
+                return _matches(item, item['id'].toString());
+              }).toList()..sort((a, b) {
+                final dateA = _date(a['date']);
+                final dateB = _date(b['date']);
 
-              if (dateA == null && dateB == null) return 0;
-              if (dateA == null) return 1;
-              if (dateB == null) return -1;
+                if (dateA == null && dateB == null) return 0;
+                if (dateA == null) return 1;
+                if (dateB == null) return -1;
 
-              return dateB.compareTo(dateA);
-            });
+                return dateB.compareTo(dateA);
+              });
 
           return LayoutBuilder(
             builder: (context, constraints) {
@@ -936,9 +1077,7 @@ class _TransactionManagementScreenState
                         Container(
                           padding: const EdgeInsets.all(13),
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(
-                              alpha: 0.20,
-                            ),
+                            color: Colors.white.withValues(alpha: 0.20),
                             borderRadius: BorderRadius.circular(17),
                           ),
                           child: const Icon(
@@ -950,8 +1089,7 @@ class _TransactionManagementScreenState
                         const SizedBox(width: 15),
                         const Expanded(
                           child: Column(
-                            crossAxisAlignment:
-                                CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
                                 'Transaction Management',
@@ -986,47 +1124,34 @@ class _TransactionManagementScreenState
                   GridView.count(
                     crossAxisCount: compact ? 2 : 4,
                     shrinkWrap: true,
-                    physics:
-                        const NeverScrollableScrollPhysics(),
+                    physics: const NeverScrollableScrollPhysics(),
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
-                    childAspectRatio: compact ? 1.10 : 1.22,
+                    childAspectRatio: compact ? 0.45 : 0.95,
                     children: [
                       _gradientStat(
                         title: 'Total Transactions',
                         value: '$total',
                         icon: Icons.receipt_long_rounded,
-                        colors: const [
-                          purple,
-                          Color(0xFF9877FF),
-                        ],
+                        colors: const [purple, Color(0xFF9877FF)],
                       ),
                       _gradientStat(
                         title: 'Completed',
                         value: '$completed',
                         icon: Icons.check_circle_rounded,
-                        colors: const [
-                          green,
-                          Color(0xFF54D6AD),
-                        ],
+                        colors: const [green, Color(0xFF54D6AD)],
                       ),
                       _gradientStat(
                         title: 'Pending',
                         value: '$pending',
                         icon: Icons.schedule_rounded,
-                        colors: const [
-                          orange,
-                          Color(0xFFFFC76B),
-                        ],
+                        colors: const [orange, Color(0xFFFFC76B)],
                       ),
                       _gradientStat(
                         title: 'Failed / Cancelled',
                         value: '$failed',
                         icon: Icons.error_rounded,
-                        colors: const [
-                          Color(0xFFEF4444),
-                          pink,
-                        ],
+                        colors: const [Color(0xFFEF4444), pink],
                       ),
                     ],
                   ),
@@ -1049,8 +1174,7 @@ class _TransactionManagementScreenState
                       });
                     },
                     decoration: InputDecoration(
-                      hintText:
-                          'Search ID, bank, wallet, user, or title...',
+                      hintText: 'Search ID, bank, wallet, user, or title...',
                       prefixIcon: const Icon(
                         Icons.search_rounded,
                         color: purple,
@@ -1080,106 +1204,94 @@ class _TransactionManagementScreenState
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(15),
-                        borderSide: const BorderSide(
-                          color: purple,
-                          width: 1.6,
-                        ),
+                        borderSide: const BorderSide(color: purple, width: 1.6),
                       ),
                     ),
                   ),
                   const SizedBox(height: 12),
 
-                  
-                        if (compact)
-                          Column(
-                            children: [
-                              // LEFT: STATUS FILTER
-                              _filterDropdown(
-                                value: _statusFilter,
-                                color: pink,
-                                options: const [
-                                  'All',
-                                  'Completed',
-                                  'Pending',
-                                ],
-                                onChanged: (value) {
-                                  if (value != null) {
-                                    setState(() {
-                                      _statusFilter = value;
-                                    });
-                                  }
-                                },
-                              ),
-                              const SizedBox(height: 10),
+                  if (compact)
+                    Column(
+                      children: [
+                        // LEFT: STATUS FILTER
+                        _filterDropdown(
+                          value: _statusFilter,
+                          color: pink,
+                          options: const ['All', 'Completed', 'Pending'],
+                          onChanged: (value) {
+                            if (value != null) {
+                              setState(() {
+                                _statusFilter = value;
+                              });
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 10),
 
-                              // RIGHT: TYPE FILTER
-                              _filterDropdown(
-                                value: _typeFilter,
-                                color: blue,
-                                options: const [
-                                  'All',
-                                  'Transfer',
-                                  'Deposit',
-                                  'Withdrawal',
-                                  'Receive',
-                                ],
-                                onChanged: (value) {
-                                  if (value != null) {
-                                    setState(() {
-                                      _typeFilter = value;
-                                    });
-                                  }
-                                },
-                              ),
-                            ],
-                          )
-                        else
-                          Row(
-                            children: [
-                              // LEFT: STATUS FILTER
-                              Expanded(
-                                child: _filterDropdown(
-                                  value: _statusFilter,
-                                  color: pink,
-                                  options: const [
-                                    'All',
-                                    'Completed',
-                                    'Pending',
-                                  ],
-                                  onChanged: (value) {
-                                    if (value != null) {
-                                      setState(() {
-                                        _statusFilter = value;
-                                      });
-                                    }
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-
-                              // RIGHT: TYPE FILTER
-                              Expanded(
-                                child: _filterDropdown(
-                                  value: _typeFilter,
-                                  color: blue,
-                                  options: const [
-                                    'All',
-                                    'Transfer',
-                                    'Deposit',
-                                    'Withdrawal',
-                                    'Receive',
-                                  ],
-                                  onChanged: (value) {
-                                    if (value != null) {
-                                      setState(() {
-                                        _typeFilter = value;
-                                      });
-                                    }
-                                  },
-                                ),
-                              ),
-                            ],
+                        // RIGHT: TYPE FILTER
+                        _filterDropdown(
+                          value: _typeFilter,
+                          color: blue,
+                          options: const [
+                            'All',
+                            'Transfer',
+                            'Deposit',
+                            'Withdrawal',
+                            'Receive',
+                          ],
+                          onChanged: (value) {
+                            if (value != null) {
+                              setState(() {
+                                _typeFilter = value;
+                              });
+                            }
+                          },
+                        ),
+                      ],
+                    )
+                  else
+                    Row(
+                      children: [
+                        // LEFT: STATUS FILTER
+                        Expanded(
+                          child: _filterDropdown(
+                            value: _statusFilter,
+                            color: pink,
+                            options: const ['All', 'Completed', 'Pending'],
+                            onChanged: (value) {
+                              if (value != null) {
+                                setState(() {
+                                  _statusFilter = value;
+                                });
+                              }
+                            },
                           ),
+                        ),
+                        const SizedBox(width: 12),
+
+                        // RIGHT: TYPE FILTER
+                        Expanded(
+                          child: _filterDropdown(
+                            value: _typeFilter,
+                            color: blue,
+                            options: const [
+                              'All',
+                              'Transfer',
+                              'Deposit',
+                              'Withdrawal',
+                              'Receive',
+                            ],
+                            onChanged: (value) {
+                              if (value != null) {
+                                setState(() {
+                                  _typeFilter = value;
+                                });
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
 
                   const SizedBox(height: 15),
 
@@ -1199,10 +1311,7 @@ class _TransactionManagementScreenState
                     ),
                     child: Row(
                       children: [
-                        const Icon(
-                          Icons.filter_alt_rounded,
-                          color: purple,
-                        ),
+                        const Icon(Icons.filter_alt_rounded, color: purple),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -1230,8 +1339,7 @@ class _TransactionManagementScreenState
                     _statePanel(
                       icon: Icons.search_off_rounded,
                       title: 'No transactions found',
-                      subtitle:
-                          'Try another search term or reset the filters.',
+                      subtitle: 'Try another search term or reset the filters.',
                       color: orange,
                       action: OutlinedButton.icon(
                         onPressed: _resetFilters,
@@ -1241,10 +1349,7 @@ class _TransactionManagementScreenState
                     )
                   else
                     ...filtered.map(
-                      (item) => _transactionCard(
-                        item['id'].toString(),
-                        item,
-                      ),
+                      (item) => _transactionCard(item['id'].toString(), item),
                     ),
 
                   const SizedBox(height: 20),

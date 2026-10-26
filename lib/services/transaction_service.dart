@@ -85,6 +85,71 @@ class TransactionService {
   }
 
   // ============================================================
+  // CREATE PENDING ADD MONEY REQUEST
+  // ============================================================
+
+  static Future<String?> createPendingAddMoneyRequest({
+    required String userId,
+    required double amount,
+    required String method,
+    String? bankName,
+    String? receiptUrl,
+    String? receiptImage,
+  }) async {
+    if (userId.isEmpty ||
+        !amount.isFinite ||
+        amount < 1 ||
+        amount > 50000 ||
+        method.trim().isEmpty) {
+      throw ArgumentError('Invalid Add Money request.');
+    }
+
+    try {
+      final walletId = await WalletService.getWalletId(userId);
+      final docRef = _transactionCollection().doc();
+
+      final Map<String, dynamic> requestData = {
+        'userId': userId,
+        'walletId': walletId,
+        'title': 'Add Money via $method',
+        'amount': amount,
+        'type': 'Income',
+        'method': method,
+        'status': 'pending',
+        'requestType': 'add_money',
+        'requestStatus': 'pending',
+        'date': FieldValue.serverTimestamp(),
+      };
+
+      if (bankName != null && bankName.trim().isNotEmpty) {
+        requestData['bankName'] = bankName.trim();
+      }
+
+      if (receiptUrl != null && receiptUrl.trim().isNotEmpty) {
+        requestData['receiptUrl'] = receiptUrl.trim();
+      }
+
+      if (receiptImage != null && receiptImage.trim().isNotEmpty) {
+        requestData['receiptImage'] = receiptImage.trim();
+      }
+
+      await docRef.set(requestData);
+
+      transactions.insert(0, {
+        ...requestData,
+        'id': docRef.id,
+        'date': DateTime.now(),
+      });
+
+      return docRef.id;
+    } catch (e, stackTrace) {
+      debugPrint('Error creating pending Add Money request: $e');
+      debugPrint('Stack trace: $stackTrace');
+      rethrow;
+    }
+  }
+
+  // ============================================================
   // LOAD TRANSACTIONS
   // ============================================================
 

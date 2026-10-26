@@ -1252,6 +1252,269 @@ exports.getFraudAlerts = onRequest(
     },
 );
 
+
+/**
+       * Admin-only approval for pending Add Money requests.
+       * Credits the wallet and completes the request atomically.
+       */
+exports.approveAddMoneyRequest = onRequest(
+    {maxInstances: 5},
+    async (req, res) => {
+      setOtpCors(req, res);
+
+      if (req.method === "OPTIONS") {
+        return res.status(204).send("");
+      }
+
+      if (req.method !== "POST") {
+        return res.status(405).json({
+          success: false,
+          message: "Only POST requests are allowed.",
+        });
+      }
+
+      try {
+        const reviewer = await requireAdminUser(req);
+        const body = req.body || {};
+        const requestId = body.requestId;
+
+        if (
+          typeof requestId !== "string" ||
+                requestId.trim().length < 1 ||
+                requestId.length > 200 ||
+                requestId.includes("/")
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid Add Money request ID.",
+          });
+        }
+
+        const db = admin.firestore();
+        const {FieldValue, Timestamp} =
+                require("firebase-admin/firestore");
+
+        const requestRef = db.collection("transactions").doc(requestId);
+        const now = new Date();
+        const cambodiaNow = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+        const today = [
+          cambodiaNow.getUTCFullYear(),
+          String(cambodiaNow.getUTCMonth() + 1).padStart(2, "0"),
+          String(cambodiaNow.getUTCDate()).padStart(2, "0"),
+        ].join("-");
+
+        const todayStartUtc = new Date(
+            Date.UTC(
+                cambodiaNow.getUTCFullYear(),
+                cambodiaNow.getUTCMonth(),
+                cambodiaNow.getUTCDate(),
+            ) - 7 * 60 * 60 * 1000,
+        );
+        const tomorrowStartUtc = new Date(
+            todayStartUtc.getTime() + 24 * 60 * 60 * 1000,
+        );
+
+        const result = await db.runTransaction(async (transaction) => {
+          const requestDoc = await transaction.get(requestRef);
+
+          if (!requestDoc.exists) {
+            return {error: "NOT_FOUND"};
+          }
+
+          const request = requestDoc.data();
+
+          if (
+            request.requestType !== "add_money" ||
+                  request.requestStatus !== "pending" ||
+                  String(request.status || "").toLowerCase() !== "pending"
+          ) {
+            return {error: "NOT_PENDING"};
+          }
+
+          const userId = request.userId;
+          const walletId = request.walletId;
+          const amount = request.amount;
+
+
+          if (
+            typeof userId !== "string" ||
+                    !userId.trim() ||
+                    typeof walletId !== "string" ||
+                    !walletId.trim() ||
+                    typeof amount !== "number" ||
+                    !Number.isFinite(amount) ||
+                    amount < 1 ||
+                    amount > 50000
+          ) {
+            return {error: "INVALID_REQUEST"};
+          }
+
+          const walletRef = db.collection("wallets").doc(userId);
+          const walletDoc = await transaction.get(walletRef);
+
+
+          if (!walletDoc.exists) {
+            return {error: "WALLET_NOT_FOUND"};
+          }
+
+          const wallet = walletDoc.data();
+
+          if (
+            typeof wallet.walletId !== "string" ||
+                    wallet.walletId !== walletId
+          ) {
+            return {error: "WALLET_ID_MISMATCH"};
+          }
+
+          const balance = wallet.balance;
+          if (
+            typeof balance !== "number" ||
+                  !Number.isFinite(balance) ||
+                  balance < 0
+          ) {
+            return {error: "INVALID_BALANCE"};
+          }
+
+          const historyQuery = db.collection("transactions")
+              .where("userId", "==", userId)
+              .where("type", "==", "Income")
+              .where(
+                  "date",
+                  ">=",
+                  Timestamp.fromDate(todayStartUtc),
+              )
+              .where(
+                  "date",
+                  "<",
+                  Timestamp.fromDate(tomorrowStartUtc),
+              );
+
+          const historySnapshot = await transaction.get(historyQuery);
+          let historyTotal = 0;
+
+          for (const doc of historySnapshot.docs) {
+            const item = doc.data();
+            if (
+              String(item.status || "").toLowerCase() === "completed"&&
+                (
+                  item.requestType === "add_money" ||
+                  String(item.title || "").startsWith("Add Money")
+                )
+            ) {
+              const itemAmount = item.amount;
+              if (
+                typeof itemAmount === "number" &&
+                      Number.isFinite(itemAmount) &&
+                      itemAmount > 0
+              ) {
+                historyTotal += itemAmount;
+              }
+            }
+          }
+
+          const storedTotal = wallet.addMoneyDailyDate === today &&
+                    typeof wallet.addMoneyDailyTotal === "number" &&
+                    Number.isFinite(wallet.addMoneyDailyTotal) ?
+                    wallet.addMoneyDailyTotal :
+                    0;
+
+          const todayTotal = Math.max(storedTotal, historyTotal);
+
+          if (todayTotal + amount > 50000) {
+            return {error: "DAILY_LIMIT"};
+          }
+
+          transaction.set(
+              walletRef,
+              {
+                balance: balance + amount,
+                currency: "USD",
+                addMoneyDailyDate: today,
+                addMoneyDailyTotal: todayTotal + amount,
+                updatedAt: FieldValue.serverTimestamp(),
+              },
+              {merge: true},
+          );
+
+          transaction.update(requestRef, {
+            status: "completed",
+            requestStatus: "completed",
+            approvedBy: {
+              uid: reviewer.uid,
+              email: reviewer.email,
+            },
+            approvedAt: FieldValue.serverTimestamp(),
+          });
+
+          return {success: true, amount: amount};
+        });
+
+        if (result.error) {
+          const responses = {
+            NOT_FOUND: [404, "Add Money request not found."],
+            NOT_PENDING: [409, "This request is no longer pending."],
+            INVALID_REQUEST: [400, "Invalid Add Money request data."],
+            WALLET_NOT_FOUND: [404, "Wallet not found."],
+            WALLET_ID_MISMATCH: [
+              409,
+              "The request wallet ID does not match the user's wallet.",
+            ],
+            INVALID_BALANCE: [409, "Wallet balance is invalid."],
+            DAILY_LIMIT: [409, "The daily Add Money limit would be exceeded."],
+          };
+          const [statusCode, message] = responses[result.error] ||
+              [400, "Unable to approve request."];
+
+          return res.status(statusCode).json({
+            success: false,
+            message: message,
+          });
+        }
+
+        return res.status(200).json({
+          success: true,
+          message: "Add Money request approved.",
+          requestId: requestId,
+          amount: result.amount,
+        });
+      } catch (error) {
+        if (
+          error.message === "UNAUTHENTICATED" ||
+                error.code === "auth/argument-error" ||
+                error.code === "auth/id-token-expired" ||
+                error.code === "auth/invalid-id-token"
+        ) {
+          return res.status(401).json({
+            success: false,
+            message: "Authentication required.",
+          });
+        }
+
+        if (error.message === "ADMIN_REQUIRED") {
+          return res.status(403).json({
+            success: false,
+            message: "Admin access required.",
+          });
+        }
+
+        if (error.message === "INVALID_ACCOUNT") {
+          return res.status(403).json({
+            success: false,
+            message: "This account cannot access the admin API.",
+          });
+        }
+
+        console.error("approveAddMoneyRequest failed:", error);
+
+        return res.status(500).json({
+          success: false,
+          message: "Unable to approve Add Money request.",
+        });
+      }
+    },
+);
+
+
 /**
      * Reviews an existing fraud alert.
      *

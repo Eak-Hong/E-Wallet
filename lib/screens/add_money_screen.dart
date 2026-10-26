@@ -1,7 +1,7 @@
-
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-
+import 'dart:typed_data';
 import '../services/notification_service.dart';
 import '../services/wallet_service.dart';
 import '../services/transaction_service.dart';
@@ -11,6 +11,8 @@ import '../services/settings_service.dart';
 import '../services/app_text.dart';
 import '../services/language_service.dart';
 import '../services/onesignal_payment_service.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:image_picker/image_picker.dart';
 
 class AddMoneyScreen extends StatefulWidget {
   const AddMoneyScreen({super.key});
@@ -24,28 +26,29 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
   static const double _maximumAddMoney = 50000.0;
   static const double _dailyAddMoneyLimit = 50000.0;
 
-  final TextEditingController amountController =
-      TextEditingController();
-  final TextEditingController bankNameController =
-      TextEditingController();
-  final TextEditingController accountNumberController =
-      TextEditingController();
-  final TextEditingController cardNumberController =
-      TextEditingController();
-  final TextEditingController cardHolderController =
-      TextEditingController();
-  final TextEditingController expiryController =
-      TextEditingController();
-  final TextEditingController cvvController =
-      TextEditingController();
+  final TextEditingController amountController = TextEditingController();
+  final TextEditingController bankNameController = TextEditingController();
+  final TextEditingController accountNumberController = TextEditingController();
+  final TextEditingController cardNumberController = TextEditingController();
+  final TextEditingController cardHolderController = TextEditingController();
+  final TextEditingController expiryController = TextEditingController();
+  final TextEditingController cvvController = TextEditingController();
 
   String selectedMethod = 'Bank Account';
   bool _isProcessing = false;
+  bool _isUploadingReceipt = false;
+
+  final ImagePicker _imagePicker = ImagePicker();
+
+  XFile? _selectedReceipt;
+  Uint8List? _selectedReceiptBytes;
+  String? _receiptUrl;
 
   final List<String> paymentMethods = [
     'Bank Account',
     'Debit Card',
     'Credit Card',
+    'QR Payment',
   ];
 
   // ============================================================
@@ -70,25 +73,19 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
   // ============================================================
 
   Color get backgroundColor {
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return isDark
-        ? const Color(0xFF0F172A)
-        : const Color(0xFFF5F7FB);
+    return isDark ? const Color(0xFF0F172A) : const Color(0xFFF5F7FB);
   }
 
-  Color get cardColor =>
-      Theme.of(context).colorScheme.surfaceContainer;
+  Color get cardColor => Theme.of(context).colorScheme.surfaceContainer;
 
-  Color get textColor =>
-      Theme.of(context).colorScheme.onSurface;
+  Color get textColor => Theme.of(context).colorScheme.onSurface;
 
   Color get secondaryTextColor =>
       Theme.of(context).colorScheme.onSurfaceVariant;
 
-  Color get primaryColor =>
-      Theme.of(context).colorScheme.primary;
+  Color get primaryColor => Theme.of(context).colorScheme.primary;
 
   // ============================================================
   // PAYMENT METHODS
@@ -102,6 +99,8 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
         return AppText.get('debit_card');
       case 'Credit Card':
         return AppText.get('credit_card');
+      case 'QR Payment':
+        return AppText.get('qr_payment');
       default:
         return method;
     }
@@ -114,6 +113,8 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
       case 'Debit Card':
       case 'Credit Card':
         return Icons.credit_card_rounded;
+      case 'QR Payment':
+        return Icons.qr_code_2_rounded;
       default:
         return Icons.payment_rounded;
     }
@@ -127,6 +128,8 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
         return Colors.deepPurple;
       case 'Credit Card':
         return Colors.teal;
+      case 'QR Payment':
+        return Colors.blue;
       default:
         return primaryColor;
     }
@@ -141,15 +144,10 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
       SnackBar(
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         content: Row(
           children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              color: Colors.white,
-            ),
+            const Icon(Icons.error_outline_rounded, color: Colors.white),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -188,9 +186,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
   }
 
   Future<void> _loadTransactions() async {
-    await TransactionService.loadTransactions(
-      UserService.currentUserId,
-    );
+    await TransactionService.loadTransactions(UserService.currentUserId);
 
     if (!mounted) return;
     setState(() {});
@@ -238,14 +234,11 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
         continue;
       }
 
-      if (!transaction['title']
-          .toString()
-          .startsWith('Add Money')) {
+      if (!transaction['title'].toString().startsWith('Add Money')) {
         continue;
       }
 
-      final status =
-          transaction['status']?.toString().toLowerCase();
+      final status = transaction['status']?.toString().toLowerCase();
 
       if (status != null && status != 'completed') {
         continue;
@@ -278,14 +271,100 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
     return total;
   }
 
+  Future<void> _pickReceipt() async {
+    try {
+      final XFile? file = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 70,
+        maxWidth: 1280,
+        maxHeight: 1280,
+      );
+
+      if (file == null || !mounted) return;
+
+      final String? mimeType = file.mimeType;
+      final bool isAllowedType =
+          mimeType == 'image/jpeg' ||
+          mimeType == 'image/png' ||
+          mimeType == 'image/webp';
+
+      if (!isAllowedType) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppText.get('receipt_upload_failed'))),
+        );
+        return;
+      }
+
+      final Uint8List bytes = await file.readAsBytes();
+
+      if (!mounted) return;
+
+      if (bytes.isEmpty || bytes.length > 400 * 1024) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppText.get('receipt_upload_failed'))),
+        );
+        return;
+      }
+
+      setState(() {
+        _selectedReceipt = file;
+        _selectedReceiptBytes = bytes;
+        _receiptUrl = null;
+      });
+    } catch (e, stackTrace) {
+      debugPrint('Receipt selection failed: $e');
+      debugPrint('$stackTrace');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppText.get('receipt_upload_failed'))),
+      );
+    }
+  }
+
+  void _showReceiptPreview() {
+    final bytes = _selectedReceiptBytes;
+    if (bytes == null) return;
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return Dialog(
+          insetPadding: const EdgeInsets.all(16),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: IconButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ),
+                Flexible(
+                  child: InteractiveViewer(
+                    minScale: 0.5,
+                    maxScale: 4,
+                    child: Image.memory(bytes, fit: BoxFit.contain),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   // ============================================================
   // ADD MONEY VALIDATION
   // ============================================================
 
   void _addMoney() {
-    final amount = double.tryParse(
-      amountController.text.trim(),
-    );
+    final amount = double.tryParse(amountController.text.trim());
 
     if (amount == null || !amount.isFinite || amount <= 0) {
       _showError(AppText.get('invalid_amount'));
@@ -304,15 +383,16 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
 
     final todayAdded = _getTodayAddedAmount();
 
-    final remaining = (_dailyAddMoneyLimit - todayAdded)
-        .clamp(0.0, _dailyAddMoneyLimit);
+    final remaining = (_dailyAddMoneyLimit - todayAdded).clamp(
+      0.0,
+      _dailyAddMoneyLimit,
+    );
 
     if (amount > remaining) {
       _showError(
-        AppText.get('daily_add_money_limit').replaceAll(
-          '{amount}',
-          '\$${remaining.toStringAsFixed(2)}',
-        ),
+        AppText.get(
+          'daily_add_money_limit',
+        ).replaceAll('{amount}', '\$${remaining.toStringAsFixed(2)}'),
       );
       return;
     }
@@ -325,32 +405,26 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
       }
 
       if (accountNumberController.text.trim().isEmpty) {
-        _showError(
-          AppText.get('enter_bank_account_number'),
-        );
+        _showError(AppText.get('enter_bank_account_number'));
         return;
       }
 
       final accountNumber = accountNumberController.text.trim();
 
       if (!RegExp(r'^\d{8,20}$').hasMatch(accountNumber)) {
-        _showError(
-          AppText.get('invalid_bank_account_number'),
-        );
+        _showError(AppText.get('invalid_bank_account_number'));
         return;
       }
     }
 
     // CARD VALIDATION
-    if (selectedMethod == 'Debit Card' ||
-        selectedMethod == 'Credit Card') {
+    if (selectedMethod == 'Debit Card' || selectedMethod == 'Credit Card') {
       if (cardNumberController.text.trim().isEmpty) {
         _showError(AppText.get('enter_card_number'));
         return;
       }
 
-      final cardNumber =
-          cardNumberController.text.replaceAll(
+      final cardNumber = cardNumberController.text.replaceAll(
         RegExp(r'\s+'),
         '',
       );
@@ -361,9 +435,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
       }
 
       if (cardHolderController.text.trim().isEmpty) {
-        _showError(
-          AppText.get('enter_card_holder_name'),
-        );
+        _showError(AppText.get('enter_card_holder_name'));
         return;
       }
 
@@ -374,8 +446,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
 
       final expiry = expiryController.text.trim();
 
-      if (!RegExp(r'^(0[1-9]|1[0-2])\/\d{2}$')
-          .hasMatch(expiry)) {
+      if (!RegExp(r'^(0[1-9]|1[0-2])\/\d{2}$').hasMatch(expiry)) {
         _showError(AppText.get('invalid_expiry'));
         return;
       }
@@ -404,6 +475,13 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
       }
     }
 
+    // QR PAYMENT RECEIPT VALIDATION
+    if (selectedMethod == 'QR Payment' &&
+        (_selectedReceipt == null || _selectedReceiptBytes == null)) {
+      _showError(AppText.get('receipt_required'));
+      return;
+    }
+
     _showReviewPaymentDialog(amount);
   }
 
@@ -430,10 +508,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
                   color: methodColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(13),
                 ),
-                child: Icon(
-                  Icons.receipt_long_rounded,
-                  color: methodColor,
-                ),
+                child: Icon(Icons.receipt_long_rounded, color: methodColor),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -521,9 +596,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
               onPressed: () => Navigator.of(dialogContext).pop(),
               child: Text(
                 AppText.get('back'),
-                style: appFont.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: appFont.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
             ElevatedButton(
@@ -544,9 +617,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
                     },
               child: Text(
                 AppText.get('confirm_payment'),
-                style: appFont.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: appFont.copyWith(fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -607,11 +678,6 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
   // SIMULATE PAYMENT
   // ============================================================
 
-  Future<bool> _simulatePayment() async {
-    await Future.delayed(const Duration(seconds: 2));
-    return true;
-  }
-
   // ============================================================
   // PROCESS ADD MONEY
   // ============================================================
@@ -626,6 +692,14 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
     bool processingDialogShown = false;
 
     try {
+      final userId = UserService.currentUserId;
+      final method = selectedMethod;
+
+      if (userId.isEmpty) {
+        _showError(AppText.get('payment_failed'));
+        return;
+      }
+
       showDialog<void>(
         context: context,
         barrierDismissible: false,
@@ -648,9 +722,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
                 Expanded(
                   child: Text(
                     AppText.get('processing_payment'),
-                    style: appFont.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: appFont.copyWith(fontWeight: FontWeight.w600),
                   ),
                 ),
               ],
@@ -661,7 +733,18 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
 
       processingDialogShown = true;
 
-      final paymentSuccessful = await _simulatePayment();
+      final requestId = await TransactionService.createPendingAddMoneyRequest(
+        userId: userId,
+        amount: amount,
+        method: method,
+        bankName: method == 'Bank Account'
+            ? bankNameController.text.trim()
+            : null,
+        receiptImage: method == 'QR Payment' && _selectedReceiptBytes != null
+            ? 'data:${_selectedReceipt!.mimeType ?? 'image/jpeg'};base64,'
+                  '${base64Encode(_selectedReceiptBytes!)}'
+            : null,
+      );
 
       if (!mounted) return;
 
@@ -670,112 +753,39 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
         processingDialogShown = false;
       }
 
-      if (!paymentSuccessful) {
+      if (requestId == null) {
         _showError(AppText.get('payment_failed'));
         return;
       }
 
-      // WalletService enforces the authoritative wallet limits.
-        final userId = UserService.currentUserId;
-
-        debugPrint('========== ADD MONEY DEBUG ==========');
-        debugPrint('User ID: $userId');
-        debugPrint('Amount: $amount');
-
-        if (userId.isEmpty) {
-          debugPrint('ERROR: Current user ID is empty.');
-          _showError(AppText.get('payment_failed'));
-          return;
-        }
-
-        final walletUpdated = await WalletService.addMoney(
-          userId,
-          amount,
-        );
-
-        debugPrint('Wallet updated: $walletUpdated');
-
-        if (!mounted) return;
-
-        if (!walletUpdated) {
-          debugPrint(
-            'ERROR: WalletService.addMoney returned false. '
-            'Check its validation and Firestore transaction.',
-          );
-          _showError(AppText.get('payment_failed'));
-          return;
-        }
-
-        debugPrint('SUCCESS: Wallet balance updated.');
-
-
-      final method = selectedMethod;
-
-      final transactionId =
-          await TransactionService.addTransaction(
-        userId: UserService.currentUserId,
-        title: 'Add Money via $method',
-        amount: amount,
-        type: 'Income',
-        method: method,
-      );
-
-      // Send a OneSignal push after the transaction is saved.
-      if (transactionId != null) {
-        final pushSent =
-            await OneSignalPaymentService.sendForTransaction(
-          transactionId: transactionId,
-        );
-
-        debugPrint(
-          'Add Money OneSignal push accepted: $pushSent',
-        );
-      }
-
       amountController.clear();
+      bankNameController.clear();
+      accountNumberController.clear();
+      cardNumberController.clear();
+      cardHolderController.clear();
+      expiryController.clear();
+      cvvController.clear();
 
-
-      await NotificationService.addNotification(
-        userId: UserService.currentUserId,
-        type: 'added',
-        amount: amount,
-        personName: method,
-      );
+      await TransactionService.loadTransactions(userId);
 
       if (!mounted) return;
 
-      final translatedMethod = _getPaymentMethodText(method);
-
-      final message = AppText.get('money_added_message')
-          .replaceAll(
-            '{amount}',
-            '\$${amount.toStringAsFixed(2)}',
-          )
-          .replaceAll('{method}', translatedMethod);
-
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-
-        if (SettingsService.areNotificationsEnabled(
-          UserService.currentUserId,
-        )) {
-          AppNotification.show(
-            context: context,
-            title: AppText.get('money_added'),
-            message: message,
-            icon: Icons.account_balance_wallet_rounded,
-          );
-        }
-      });
+      // This is a request, not a completed payment.
+      // Do not credit the wallet or send a payment-success push.
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppText.get('add_money_request_submitted')),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     } catch (error, stackTrace) {
-      debugPrint('========== ADD MONEY FAILED ==========');
+      debugPrint('========== ADD MONEY REQUEST FAILED ==========');
       debugPrint('Error: $error');
       debugPrint('Stack trace: $stackTrace');
 
       if (mounted) {
         _showError(AppText.get('payment_failed'));
       }
-      debugPrint('Add money error: $error');
     } finally {
       if (processingDialogShown && mounted) {
         Navigator.of(context, rootNavigator: true).pop();
@@ -805,10 +815,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
       labelText: label,
       hintText: hint,
       labelStyle: appFont.copyWith(fontSize: 13),
-      hintStyle: appFont.copyWith(
-        fontSize: 13,
-        color: secondaryTextColor,
-      ),
+      hintStyle: appFont.copyWith(fontSize: 13, color: secondaryTextColor),
       prefixIcon: Container(
         margin: const EdgeInsets.all(8),
         width: 38,
@@ -821,34 +828,22 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
       ),
       filled: true,
       fillColor: cardColor,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 16,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(
-          color: Theme.of(context)
-              .colorScheme
-              .outline
-              .withValues(alpha: 0.10),
+          color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.10),
         ),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(
-          color: Theme.of(context)
-              .colorScheme
-              .outline
-              .withValues(alpha: 0.10),
+          color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.10),
         ),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(
-          color: color,
-          width: 1.5,
-        ),
+        borderSide: BorderSide(color: color, width: 1.5),
       ),
     );
   }
@@ -857,11 +852,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
   // SECTION TITLE
   // ============================================================
 
-  Widget _sectionTitle(
-    String title,
-    IconData icon,
-    Color color,
-  ) {
+  Widget _sectionTitle(String title, IconData icon, Color color) {
     return Row(
       children: [
         Container(
@@ -904,17 +895,12 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: selected
-              ? color.withValues(alpha: 0.10)
-              : cardColor,
+          color: selected ? color.withValues(alpha: 0.10) : cardColor,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: selected
                 ? color
-                : Theme.of(context)
-                    .colorScheme
-                    .outline
-                    .withValues(alpha: 0.08),
+                : Theme.of(context).colorScheme.outline.withValues(alpha: 0.08),
             width: selected ? 1.5 : 1,
           ),
           boxShadow: [
@@ -970,11 +956,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
                 ),
               ),
               child: selected
-                  ? const Icon(
-                      Icons.check,
-                      size: 15,
-                      color: Colors.white,
-                    )
+                  ? const Icon(Icons.check, size: 15, color: Colors.white)
                   : null,
             ),
           ],
@@ -990,26 +972,25 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
   Widget _dailyLimitCard() {
     final todayAdded = _getTodayAddedAmount();
 
-    final remaining = (_dailyAddMoneyLimit - todayAdded)
-        .clamp(0.0, _dailyAddMoneyLimit);
+    final remaining = (_dailyAddMoneyLimit - todayAdded).clamp(
+      0.0,
+      _dailyAddMoneyLimit,
+    );
 
-    final progress =
-        (todayAdded / _dailyAddMoneyLimit).clamp(0.0, 1.0);
+    final progress = (todayAdded / _dailyAddMoneyLimit).clamp(0.0, 1.0);
 
     final progressColor = progress >= 0.9
         ? Colors.red
         : progress >= 0.7
-            ? Colors.orange
-            : Colors.green;
+        ? Colors.orange
+        : Colors.green;
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: cardColor,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: progressColor.withValues(alpha: 0.15),
-        ),
+        border: Border.all(color: progressColor.withValues(alpha: 0.15)),
       ),
       child: Column(
         children: [
@@ -1070,9 +1051,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
               value: progress,
               minHeight: 7,
               backgroundColor: progressColor.withValues(alpha: 0.10),
-              valueColor: AlwaysStoppedAnimation<Color>(
-                progressColor,
-              ),
+              valueColor: AlwaysStoppedAnimation<Color>(progressColor),
             ),
           ),
         ],
@@ -1198,6 +1177,97 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
                 ),
                 const SizedBox(height: 14),
 
+                // QR PAYMENT AND RECEIPT
+                if (selectedMethod == 'QR Payment') ...[
+                  _sectionTitle(
+                    AppText.get('qr_payment'),
+                    Icons.qr_code_2_rounded,
+                    Colors.blue,
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).cardColor,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: Colors.blue.withValues(alpha: 0.2),
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Image.asset(
+                          'assets/images/qr_code.jpg',
+                          width: 240,
+                          height: 240,
+                          fit: BoxFit.contain,
+                          errorBuilder: (context, error, stackTrace) {
+                            return const Icon(
+                              Icons.broken_image_outlined,
+                              size: 80,
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          AppText.get('qr_payment_instructions'),
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.poppins(
+                            fontSize: 13,
+                            color: Theme.of(
+                              context,
+                            ).textTheme.bodyMedium?.color,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: _isProcessing || _isUploadingReceipt
+                                ? null
+                                : _pickReceipt,
+                            icon: const Icon(Icons.upload_file_rounded),
+                            label: Text(
+                              AppText.get(
+                                _selectedReceipt == null
+                                    ? 'choose_receipt'
+                                    : 'replace_receipt',
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_selectedReceiptBytes != null) ...[
+                          const SizedBox(height: 12),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                onTap: _showReceiptPreview,
+                                child: Image.memory(
+                                  _selectedReceiptBytes!,
+                                  height: 200,
+                                  width: double.infinity,
+                                  fit: BoxFit.contain,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '${AppText.get('receipt_selected')}: '
+                            '${_selectedReceipt!.name}',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.poppins(fontSize: 12),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ],
+
                 // BANK INFORMATION
                 if (selectedMethod == 'Bank Account') ...[
                   _sectionTitle(
@@ -1311,19 +1381,20 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                   ),
-                  decoration: _inputDecoration(
-                    label: AppText.get('amount'),
-                    hint: AppText.get('enter_amount'),
-                    icon: Icons.attach_money_rounded,
-                    iconColor: Colors.green,
-                  ).copyWith(
-                    prefixText: '\$ ',
-                    prefixStyle: appFont.copyWith(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.green,
-                    ),
-                  ),
+                  decoration:
+                      _inputDecoration(
+                        label: AppText.get('amount'),
+                        hint: AppText.get('enter_amount'),
+                        icon: Icons.attach_money_rounded,
+                        iconColor: Colors.green,
+                      ).copyWith(
+                        prefixText: '\$ ',
+                        prefixStyle: appFont.copyWith(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.green,
+                        ),
+                      ),
                 ),
                 const SizedBox(height: 28),
 

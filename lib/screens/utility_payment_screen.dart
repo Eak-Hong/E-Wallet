@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -10,6 +9,7 @@ import '../services/app_text.dart';
 import '../services/language_service.dart';
 import '../services/utility_bill_service.dart';
 import '../services/onesignal_payment_service.dart';
+import '../widgets/transfer_pin_prompt.dart';
 
 class UtilityPaymentScreen extends StatefulWidget {
   const UtilityPaymentScreen({
@@ -22,14 +22,11 @@ class UtilityPaymentScreen extends StatefulWidget {
   final String titleKey;
 
   @override
-  State<UtilityPaymentScreen> createState() =>
-      _UtilityPaymentScreenState();
+  State<UtilityPaymentScreen> createState() => _UtilityPaymentScreenState();
 }
 
-class _UtilityPaymentScreenState
-    extends State<UtilityPaymentScreen> {
-  final TextEditingController _customerIdController =
-      TextEditingController();
+class _UtilityPaymentScreenState extends State<UtilityPaymentScreen> {
+  final TextEditingController _customerIdController = TextEditingController();
 
   Timer? _lookupTimer;
 
@@ -51,8 +48,7 @@ class _UtilityPaymentScreenState
     }
   }
 
-  String get _normalizedUtilityType =>
-      widget.utilityType.trim().toLowerCase();
+  String get _normalizedUtilityType => widget.utilityType.trim().toLowerCase();
 
   @override
   void dispose() {
@@ -99,10 +95,7 @@ class _UtilityPaymentScreenState
     try {
       final snapshot = await FirebaseFirestore.instance
           .collection('utilityBills')
-          .where(
-            'customerId',
-            isEqualTo: customerId.trim(),
-          )
+          .where('customerId', isEqualTo: customerId.trim())
           .get();
 
       if (!mounted ||
@@ -114,14 +107,12 @@ class _UtilityPaymentScreenState
       final matchingBills = snapshot.docs.where((doc) {
         final data = doc.data();
 
-        return (data['utilityType']?.toString().toLowerCase() ??
-                '') ==
+        return (data['utilityType']?.toString().toLowerCase() ?? '') ==
             _normalizedUtilityType;
       }).toList();
 
       final unpaidBills = matchingBills.where((doc) {
-        return (doc.data()['status']?.toString().toLowerCase() ??
-                'unpaid') ==
+        return (doc.data()['status']?.toString().toLowerCase() ?? 'unpaid') ==
             'unpaid';
       }).toList();
 
@@ -140,8 +131,8 @@ class _UtilityPaymentScreenState
       final selectedBill = unpaidBills.isNotEmpty
           ? unpaidBills.first
           : matchingBills.isNotEmpty
-              ? matchingBills.first
-              : null;
+          ? matchingBills.first
+          : null;
 
       setState(() {
         _isLoading = false;
@@ -150,10 +141,7 @@ class _UtilityPaymentScreenState
           _matchedBill = null;
           _messageKey = 'customer_id_not_found';
         } else {
-          _matchedBill = {
-            ...selectedBill.data(),
-            'id': selectedBill.id,
-          };
+          _matchedBill = {...selectedBill.data(), 'id': selectedBill.id};
           _messageKey = '';
         }
       });
@@ -173,11 +161,8 @@ class _UtilityPaymentScreenState
     }
   }
 
-  Future<void> _showBillPreview(
-    Map<String, dynamic> bill,
-  ) async {
-    if ((bill['status']?.toString().toLowerCase() ?? '') !=
-        'unpaid') {
+  Future<void> _showBillPreview(Map<String, dynamic> bill) async {
+    if ((bill['status']?.toString().toLowerCase() ?? '') != 'unpaid') {
       return;
     }
 
@@ -212,9 +197,7 @@ class _UtilityPaymentScreenState
 
         return StatefulBuilder(
           builder: (context, setSheetState) {
-            final font = _font(
-              LanguageService.languageNotifier.value,
-            );
+            final font = _font(LanguageService.languageNotifier.value);
             final theme = Theme.of(context);
 
             Widget detail(String label, String value) {
@@ -235,9 +218,7 @@ class _UtilityPaymentScreenState
                       child: Text(
                         value,
                         textAlign: TextAlign.end,
-                        style: font.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: font.copyWith(fontWeight: FontWeight.w600),
                       ),
                     ),
                   ],
@@ -264,19 +245,10 @@ class _UtilityPaymentScreenState
                       _t('customer_id'),
                       bill['customerId']?.toString() ?? '',
                     ),
-                    detail(
-                      _t('utility'),
-                      _t(widget.titleKey),
-                    ),
-                    detail(
-                      _t('status'),
-                      _t('unpaid'),
-                    ),
+                    detail(_t('utility'), _t(widget.titleKey)),
+                    detail(_t('status'), _t('unpaid')),
                     const Divider(height: 28),
-                    detail(
-                      _t('amount_due'),
-                      '\$${amount.toStringAsFixed(2)}',
-                    ),
+                    detail(_t('amount_due'), '\$${amount.toStringAsFixed(2)}'),
                     const SizedBox(height: 20),
                     SizedBox(
                       width: double.infinity,
@@ -288,20 +260,33 @@ class _UtilityPaymentScreenState
                                   isPaying = true;
                                 });
 
-                                
                                 try {
+                                  final pinVerified =
+                                      await TransferPinPrompt.ensureAndVerify(
+                                        context: context,
+                                        userId: user.uid,
+                                      );
+
+                                  if (!mounted || !sheetContext.mounted) return;
+
+                                  if (!pinVerified) {
+                                    setSheetState(() {
+                                      isPaying = false;
+                                    });
+                                    return;
+                                  }
                                   final transactionId =
                                       await UtilityBillService.payUtilityBill(
-                                    userId: user.uid,
-                                    billId: billId,
-                                  );
+                                        userId: user.uid,
+                                        billId: billId,
+                                      );
 
                                   if (!mounted || !sheetContext.mounted) return;
 
                                   final pushSent =
                                       await OneSignalPaymentService.sendForTransaction(
-                                    transactionId: transactionId,
-                                  );
+                                        transactionId: transactionId,
+                                      );
 
                                   debugPrint(
                                     'Utility Bill OneSignal push accepted: $pushSent',
@@ -311,18 +296,17 @@ class _UtilityPaymentScreenState
 
                                   Navigator.of(sheetContext).pop();
 
-                                    await _showPaymentSuccessDialog(
-                                      transactionId: transactionId,
-                                      amount: amount,
-                                      utilityType: _normalizedUtilityType,
+                                  await _showPaymentSuccessDialog(
+                                    transactionId: transactionId,
+                                    amount: amount,
+                                    utilityType: _normalizedUtilityType,
+                                  );
+
+                                  if (mounted) {
+                                    await _lookupBill(
+                                      bill['customerId'].toString(),
                                     );
-
-                                    if (mounted) {
-                                      await _lookupBill(
-                                        bill['customerId'].toString(),
-                                      );
-                                    }
-
+                                  }
                                 } catch (e) {
                                   if (!sheetContext.mounted) return;
 
@@ -330,9 +314,10 @@ class _UtilityPaymentScreenState
                                     isPaying = false;
                                   });
 
-                                  final message = e
-                                      .toString()
-                                      .replaceFirst('Exception: ', '');
+                                  final message = e.toString().replaceFirst(
+                                    'Exception: ',
+                                    '',
+                                  );
 
                                   ScaffoldMessenger.of(sheetContext)
                                     ..hideCurrentSnackBar()
@@ -340,7 +325,6 @@ class _UtilityPaymentScreenState
                                       SnackBar(content: Text(message)),
                                     );
                                 }
-
                               },
                         icon: isPaying
                             ? const SizedBox(
@@ -351,16 +335,16 @@ class _UtilityPaymentScreenState
                                 ),
                               )
                             : const Icon(Icons.lock_outline),
-                                label: Text(
-                                  isPaying
-                                      ? AppText.get('processing_payment')
-                                      : AppText.get('confirm_and_pay'),
-                                ),
+                        label: Text(
+                          isPaying
+                              ? AppText.get('processing_payment')
+                              : AppText.get('confirm_and_pay'),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 10),
                     Text(
-                        AppText.get('e_wallet_amount_deducted_message'),
+                      AppText.get('e_wallet_amount_deducted_message'),
                       style: font.copyWith(
                         fontSize: 12,
                         color: theme.colorScheme.onSurfaceVariant,
@@ -376,98 +360,84 @@ class _UtilityPaymentScreenState
     );
   }
 
-    Future<void> _showPaymentSuccessDialog({
-      required String transactionId,
-      required double amount,
-      required String utilityType,
-    }) async {
-      if (!mounted) return;
+  Future<void> _showPaymentSuccessDialog({
+    required String transactionId,
+    required double amount,
+    required String utilityType,
+  }) async {
+    if (!mounted) return;
 
-      final font = _font(LanguageService.languageNotifier.value);
+    final font = _font(LanguageService.languageNotifier.value);
 
-      await showDialog<void>(
-        
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) => AlertDialog(
-          icon: const Icon(
-            Icons.check_circle,
-            color: Colors.green,
-            size: 64,
-          ),
-          title: Text(
-            AppText.get('payment_successful'),
-            textAlign: TextAlign.center,
-            style: font.copyWith(fontWeight: FontWeight.bold),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                AppText.getWithValues(
-                  'utility_bill_paid_successfully',
-                  {
-                    'utility': _displayUtilityForPopup(utilityType),
-                  },
-                ),
-                textAlign: TextAlign.center,
-                style: font,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                AppText.getWithValues(
-                  'amount_label',
-                  {'amount': '\$${amount.toStringAsFixed(2)}'},
-                ),
-                style: font.copyWith(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                AppText.getWithValues(
-                  'reference_label',
-                  {'reference': transactionId},
-                ),
-                textAlign: TextAlign.center,
-                style: font.copyWith(fontSize: 12),
-              ),
-            ],
-          ),
-          actions: [
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: Text(AppText.get('done')),
-              ),
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(Icons.check_circle, color: Colors.green, size: 64),
+        title: Text(
+          AppText.get('payment_successful'),
+          textAlign: TextAlign.center,
+          style: font.copyWith(fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              AppText.getWithValues('utility_bill_paid_successfully', {
+                'utility': _displayUtilityForPopup(utilityType),
+              }),
+              textAlign: TextAlign.center,
+              style: font,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              AppText.getWithValues('amount_label', {
+                'amount': '\$${amount.toStringAsFixed(2)}',
+              }),
+              style: font.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              AppText.getWithValues('reference_label', {
+                'reference': transactionId,
+              }),
+              textAlign: TextAlign.center,
+              style: font.copyWith(fontSize: 12),
             ),
           ],
         ),
-      );
+        actions: [
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(AppText.get('done')),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
+  String _displayUtilityForPopup(String type) {
+    switch (type.toLowerCase()) {
+      case 'electricity':
+        return 'Electricity';
+      case 'water':
+        return 'Water';
+      case 'garbage':
+        return 'Garbage';
+      default:
+        return 'Utility';
     }
-
-    String _displayUtilityForPopup(String type) {
-      switch (type.toLowerCase()) {
-        case 'electricity':
-          return 'Electricity';
-        case 'water':
-          return 'Water';
-        case 'garbage':
-          return 'Garbage';
-        default:
-          return 'Utility';
-      }
-    }
-
+  }
 
   void _showMessage(String message) {
     if (!mounted) return;
 
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   InputDecoration _decoration({
@@ -498,8 +468,7 @@ class _UtilityPaymentScreenState
         final cardColor = theme.colorScheme.surfaceContainer;
         final bill = _matchedBill;
 
-        final status =
-            bill?['status']?.toString().toLowerCase() ?? '';
+        final status = bill?['status']?.toString().toLowerCase() ?? '';
         final isUnpaid = bill != null && status == 'unpaid';
         final isPaid = bill != null && status == 'paid';
 
@@ -535,8 +504,8 @@ class _UtilityPaymentScreenState
                           _normalizedUtilityType == 'electricity'
                               ? Icons.bolt_rounded
                               : _normalizedUtilityType == 'water'
-                                  ? Icons.water_drop_rounded
-                                  : Icons.delete_outline_rounded,
+                              ? Icons.water_drop_rounded
+                              : Icons.delete_outline_rounded,
                           size: 36,
                           color: theme.colorScheme.onPrimaryContainer,
                         ),
@@ -572,9 +541,7 @@ class _UtilityPaymentScreenState
                   ),
                   if (_isLoading) ...[
                     const SizedBox(height: 24),
-                    const Center(
-                      child: CircularProgressIndicator(),
-                    ),
+                    const Center(child: CircularProgressIndicator()),
                   ],
                   if (_messageKey.isNotEmpty && !_isLoading) ...[
                     const SizedBox(height: 20),
@@ -684,8 +651,7 @@ class _UtilityPaymentScreenState
                           const SizedBox(height: 8),
                           TextFormField(
                             key: ValueKey(bill['id']),
-                            initialValue:
-                                '\$${amount.toStringAsFixed(2)}',
+                            initialValue: '\$${amount.toStringAsFixed(2)}',
                             readOnly: true,
                             enableInteractiveSelection: false,
                             style: font.copyWith(
@@ -695,8 +661,7 @@ class _UtilityPaymentScreenState
                             decoration: InputDecoration(
                               filled: true,
                               fillColor: theme.colorScheme.surface,
-                              prefixIcon:
-                                  const Icon(Icons.lock_outline),
+                              prefixIcon: const Icon(Icons.lock_outline),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
@@ -706,8 +671,7 @@ class _UtilityPaymentScreenState
                           SizedBox(
                             width: double.infinity,
                             child: FilledButton.icon(
-                              onPressed: () =>
-                                  _showBillPreview(bill),
+                              onPressed: () => _showBillPreview(bill),
                               icon: const Icon(Icons.receipt_long),
                               label: Text(AppText.get('review_and_pay')),
                             ),

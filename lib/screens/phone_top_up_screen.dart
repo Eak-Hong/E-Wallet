@@ -6,6 +6,7 @@ import '../services/app_text.dart';
 import '../services/language_service.dart';
 import '../services/utility_bill_service.dart';
 import '../services/onesignal_payment_service.dart';
+import '../widgets/transfer_pin_prompt.dart';
 
 class PhoneTopUpScreen extends StatefulWidget {
   const PhoneTopUpScreen({super.key});
@@ -191,6 +192,14 @@ class _PhoneTopUpScreenState extends State<PhoneTopUpScreen> {
     });
 
     try {
+      final pinVerified = await TransferPinPrompt.ensureAndVerify(
+        context: context,
+        userId: user.uid,
+      );
+
+      if (!mounted) return;
+      if (!pinVerified) return;
+
       final transactionId = await UtilityBillService.topUpPhone(
         userId: user.uid,
         phoneNumber: normalizedPhone,

@@ -1,3 +1,4 @@
+
 rules_version = '2';
 
 service cloud.firestore {
@@ -13,10 +14,7 @@ service cloud.firestore {
       allow write: if request.auth != null
                    && request.auth.uid == userId;
 
-      // ==========================================================
       // USER NOTIFICATIONS
-      // ==========================================================
-
       match /notifications/{notificationId} {
         allow read: if request.auth != null
                     && request.auth.uid == userId;
@@ -27,32 +25,27 @@ service cloud.firestore {
                               && request.auth.uid == userId;
       }
 
-        match /fcmTokens/{tokenId} {
-          allow read, create, update, delete:
+      // FCM TOKENS
+      match /fcmTokens/{tokenId} {
+        allow read, create, update, delete:
           if request.auth != null
           && request.auth.uid == userId;
+      }
     }
-}
-
 
     // ============================================================
     // SINGLE ACTIVE LOGIN SESSION
     // ============================================================
 
     match /sessions/{userId} {
-      // A user can only read their own active session.
       allow read: if request.auth != null
                   && request.auth.uid == userId;
 
-      // A new login can create or replace that user's session.
       allow create, update: if request.auth != null
                             && request.auth.uid == userId;
 
-      // Session replacement is handled by creating/updating,
-      // not deleting the session document.
       allow delete: if false;
     }
-
 
     // ============================================================
     // WALLETS
@@ -83,15 +76,62 @@ service cloud.firestore {
     // EMAIL OTP
     // ============================================================
 
-        match /email_otps/{userId} {
-          allow read, create, update: if request.auth != null
-                                      && request.auth.uid == userId;
-        }
-
-        // Utility bills are managed through the Cloud Function.
-        // Direct Flutter client access is denied.
-        match /utility_bills/{billId} {
-          allow read, write: if false;
-        }
-      }
+    match /email_otps/{userId} {
+      allow read, create, update:
+        if request.auth != null
+        && request.auth.uid == userId;
     }
+
+    // ============================================================
+    // UTILITY BILLS
+    // ============================================================
+
+    match /utilityBills/{billId} {
+
+      // Signed-in users can look up bills.
+      allow read: if request.auth != null;
+
+      // Only admins can create or delete bills.
+      allow create, delete:
+        if request.auth != null
+        && request.auth.token.admin == true;
+
+      // Admin updates, or a valid customer bill payment.
+      allow update: if (
+        request.auth != null
+        && request.auth.token.admin == true
+      ) || (
+        request.auth != null
+        && resource.data.status == 'unpaid'
+        && request.resource.data.status == 'paid'
+        && request.resource.data.paidBy == request.auth.uid
+        && request.resource.data.paymentTransactionId is string
+        && request.resource.data.diff(resource.data)
+             .affectedKeys()
+             .hasOnly([
+               'status',
+               'paidBy',
+               'paymentTransactionId',
+               'updatedAt',
+               'paidAt'
+             ])
+        && exists(
+          /databases/$(database)/documents/wallets/$(request.auth.uid)
+        )
+        && getAfter(
+          /databases/$(database)/documents/wallets/$(request.auth.uid)
+        ).data.balance
+          == get(
+            /databases/$(database)/documents/wallets/$(request.auth.uid)
+          ).data.balance - resource.data.amount
+      );
+    }
+
+    // Keep the legacy collection blocked.
+    match /utility_bills/{billId} {
+      allow read, write: if false;
+    }
+
+
+  }
+}

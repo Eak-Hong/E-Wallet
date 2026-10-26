@@ -150,10 +150,7 @@ class _UtilityBillManagementScreenState
     } catch (e) {
       if (!mounted) return;
 
-      _showMessage(
-        e.toString().replaceFirst('Exception: ', ''),
-        isError: true,
-      );
+      _showMessage(e.toString().replaceFirst('Exception: ', ''), isError: true);
     } finally {
       if (mounted) {
         setState(() => _isCreating = false);
@@ -161,10 +158,7 @@ class _UtilityBillManagementScreenState
     }
   }
 
-  Future<void> _editBill(
-    String billId,
-    Map<String, dynamic> bill,
-  ) async {
+  Future<void> _editBill(String billId, Map<String, dynamic> bill) async {
     final amountController = TextEditingController(
       text: (bill['amount'] as num?)?.toString() ?? '',
     );
@@ -174,150 +168,156 @@ class _UtilityBillManagementScreenState
 
     final formKey = GlobalKey<FormState>();
 
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        final scheme = Theme.of(dialogContext).colorScheme;
-
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              backgroundColor: scheme.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-              title: Text(
-                _text('Edit bill', 'កែប្រែវិក្កយបត្រ', '编辑账单'),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              content: Form(
-                key: formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${_text('Customer ID', 'លេខសម្គាល់អតិថិជន', '客户编号')}: '
-                      '${bill['customerId'] ?? '-'}',
-                    ),
-                    const SizedBox(height: 18),
-                    TextFormField(
-                      controller: amountController,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      decoration: InputDecoration(
-                        labelText: _text(
-                          'Bill amount (USD)',
-                          'ចំនួនទឹកប្រាក់ (ដុល្លារ)',
-                          '账单金额（美元）',
-                        ),
-                        prefixText: '\$ ',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      validator: (value) {
-                        final amount = double.tryParse(value?.trim() ?? '');
-                        if (amount == null ||
-                            amount <= 0 ||
-                            amount > 50000) {
-                          return _text(
-                            'Enter an amount up to \$50,000.',
-                            'សូមបញ្ចូលចំនួនមិនលើស \$50,000។',
-                            '请输入不超过 \$50,000 的金额。',
-                          );
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    DropdownButtonFormField<String>(
-                      initialValue: status,
-                      decoration: InputDecoration(
-                        labelText: _text(
-                          'Payment status',
-                          'ស្ថានភាពបង់ប្រាក់',
-                          '付款状态',
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      items: [
-                        DropdownMenuItem(
-                          value: 'unpaid',
-                          child: Text(
-                            _text('Unpaid', 'មិនទាន់បង់', '未付款'),
-                          ),
-                        ),
-                        DropdownMenuItem(
-                          value: 'paid',
-                          child: Text(
-                            _text('Paid', 'បានបង់', '已付款'),
-                          ),
-                        ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setDialogState(() => status = value);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _text(
-                        'Changing a bill to Paid manually does not create a wallet payment transaction.',
-                        'ការប្តូរទៅជាបានបង់ដោយដៃ មិនបង្កើតប្រតិបត្តិការទូទាត់ពីកាបូបឡើយ។',
-                        '手动将账单改为已付款不会创建钱包付款交易。',
-                      ),
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () =>
-                      Navigator.of(dialogContext).pop(false),
-                  child: Text(
-                    _text('Cancel', 'បោះបង់', '取消'),
-                  ),
-                ),
-                FilledButton.icon(
-                  onPressed: () {
-                    if (formKey.currentState!.validate()) {
-                      Navigator.of(dialogContext).pop(true);
-                    }
-                  },
-                  icon: const Icon(Icons.save_rounded, size: 18),
-                  label: Text(
-                    _text('Save changes', 'រក្សាទុក', '保存更改'),
-                  ),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-
-    if (result != true) {
-      amountController.dispose();
-      return;
-    }
-
-    final amount = double.parse(amountController.text.trim());
-    amountController.dispose();
-
     try {
+      final result = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) {
+          final scheme = Theme.of(dialogContext).colorScheme;
+
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              return AlertDialog(
+                backgroundColor: scheme.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                title: Text(
+                  _text('Edit bill', 'កែប្រែវិក្កយបត្រ', '编辑账单'),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                content: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${_text('Customer ID', 'លេខសម្គាល់អតិថិជន', '客户编号')}: '
+                        '${bill['customerId'] ?? '-'}',
+                      ),
+                      const SizedBox(height: 18),
+                      TextFormField(
+                        controller: amountController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: _text(
+                            'Bill amount (USD)',
+                            'ចំនួនទឹកប្រាក់ (ដុល្លារ)',
+                            '账单金额（美元）',
+                          ),
+                          prefixText: '\$ ',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        validator: (value) {
+                          final amount = double.tryParse(value?.trim() ?? '');
+
+                          if (amount == null || amount <= 0 || amount > 50000) {
+                            return _text(
+                              'Enter an amount up to \$50,000.',
+                              'សូមបញ្ចូលចំនួនមិនលើស \$50,000។',
+                              '请输入不超过 \$50,000 的金额。',
+                            );
+                          }
+
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<String>(
+                        initialValue: status,
+                        decoration: InputDecoration(
+                          labelText: _text(
+                            'Payment status',
+                            'ស្ថានភាពបង់ប្រាក់',
+                            '付款状态',
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        items: [
+                          DropdownMenuItem(
+                            value: 'unpaid',
+                            child: Text(_text('Unpaid', 'មិនទាន់បង់', '未付款')),
+                          ),
+                          DropdownMenuItem(
+                            value: 'paid',
+                            child: Text(_text('Paid', 'បានបង់', '已付款')),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            setDialogState(() => status = value);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _text(
+                          'Changing a bill to Paid manually does not create a wallet payment transaction.',
+                          'ការប្តូរទៅជាបានបង់ដោយដៃ មិនបង្កើតប្រតិបត្តិការទូទាត់ពីកាបូបឡើយ។',
+                          '手动将账单改为已付款不会创建钱包付款交易。',
+                        ),
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                    child: Text(_text('Cancel', 'បោះបង់', '取消')),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () {
+                      if (formKey.currentState!.validate()) {
+                        Navigator.of(dialogContext).pop(true);
+                      }
+                    },
+                    icon: const Icon(Icons.save_rounded, size: 18),
+                    label: Text(_text('Save changes', 'រក្សាទុក', '保存更改')),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      if (result != true) return;
+
+      final amount = double.tryParse(amountController.text.trim());
+
+      if (amount == null || amount <= 0 || amount > 50000) {
+        if (mounted) {
+          _showMessage(
+            _text(
+              'Enter an amount up to \$50,000.',
+              'សូមបញ្ចូលចំនួនមិនលើស \$50,000។',
+              '请输入不超过 \$50,000 的金额。',
+            ),
+            isError: true,
+          );
+        }
+        return;
+      }
+
+      if (!mounted) return;
+
       await UtilityBillService.updateBill(
         billId: billId,
         amount: amount,
         status: status,
       );
+
+      if (!mounted) return;
 
       _showMessage(
         _text(
@@ -327,104 +327,88 @@ class _UtilityBillManagementScreenState
         ),
       );
     } catch (e) {
-      _showMessage(
-        e.toString().replaceFirst('Exception: ', ''),
-        isError: true,
-      );
+      if (!mounted) return;
+
+      _showMessage(e.toString().replaceFirst('Exception: ', ''), isError: true);
+    } finally {
+      amountController.dispose();
     }
   }
 
+  Future<void> _deleteBill(String billId, Map<String, dynamic> bill) async {
+    final status = (bill['status'] ?? 'unpaid').toString().toLowerCase();
 
-    Future<void> _deleteBill(
-      String billId,
-      Map<String, dynamic> bill,
-    ) async {
-      final status =
-          (bill['status'] ?? 'unpaid').toString().toLowerCase();
-
-      if (status != 'unpaid') {
-        _showMessage(
-          _text(
-            'Paid bills cannot be deleted.',
-            'មិនអាចលុបវិក្កយបត្រដែលបានបង់រួចទេ។',
-            '已付款的账单不能删除。',
-          ),
-          isError: true,
-        );
-        return;
-      }
-
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) {
-          return AlertDialog(
-            title: Text(
-              _text(
-                'Delete this bill?',
-                'លុបវិក្កយបត្រនេះ?',
-                '删除此账单？',
-              ),
-            ),
-            content: Text(
-              _text(
-                'Delete the unpaid bill for customer '
-                    '${bill['customerId'] ?? '-'} '
-                    '(${_serviceName(bill['utilityType']?.toString())}) '
-                    'for \$${((bill['amount'] as num?)?.toDouble() ?? 0).toStringAsFixed(2)}? '
-                    'This action cannot be undone.',
-                'តើអ្នកចង់លុបវិក្កយបត្រដែលមិនទាន់បង់របស់អតិថិជន '
-                    '${bill['customerId'] ?? '-'} ដែរឬទេ? '
-                    'សកម្មភាពនេះមិនអាចត្រឡប់វិញបានទេ។',
-                '确定删除客户 ${bill['customerId'] ?? '-'} 的未付款账单吗？此操作无法撤销。',
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: Text(
-                  _text('Cancel', 'បោះបង់', '取消'),
-                ),
-              ),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(dialogContext).colorScheme.error,
-                  foregroundColor: Theme.of(dialogContext).colorScheme.onError,
-                ),
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                icon: const Icon(Icons.delete_outline_rounded),
-                label: Text(
-                  _text('Delete', 'លុប', '删除'),
-                ),
-              ),
-            ],
-          );
-        },
+    if (status != 'unpaid') {
+      _showMessage(
+        _text(
+          'Paid bills cannot be deleted.',
+          'មិនអាចលុបវិក្កយបត្រដែលបានបង់រួចទេ។',
+          '已付款的账单不能删除。',
+        ),
+        isError: true,
       );
-
-      if (confirmed != true || !mounted) return;
-
-      try {
-        await UtilityBillService.deleteBill(billId: billId);
-
-        if (!mounted) return;
-
-        _showMessage(
-          _text(
-            'Bill deleted successfully.',
-            'បានលុបវិក្កយបត្រដោយជោគជ័យ។',
-            '账单删除成功。',
-          ),
-        );
-      } catch (e) {
-        if (!mounted) return;
-
-        _showMessage(
-          e.toString().replaceFirst('Exception: ', ''),
-          isError: true,
-        );
-      }
+      return;
     }
 
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(
+            _text('Delete this bill?', 'លុបវិក្កយបត្រនេះ?', '删除此账单？'),
+          ),
+          content: Text(
+            _text(
+              'Delete the unpaid bill for customer '
+                  '${bill['customerId'] ?? '-'} '
+                  '(${_serviceName(bill['utilityType']?.toString())}) '
+                  'for \$${((bill['amount'] as num?)?.toDouble() ?? 0).toStringAsFixed(2)}? '
+                  'This action cannot be undone.',
+              'តើអ្នកចង់លុបវិក្កយបត្រដែលមិនទាន់បង់របស់អតិថិជន '
+                  '${bill['customerId'] ?? '-'} ដែរឬទេ? '
+                  'សកម្មភាពនេះមិនអាចត្រឡប់វិញបានទេ។',
+              '确定删除客户 ${bill['customerId'] ?? '-'} 的未付款账单吗？此操作无法撤销。',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(_text('Cancel', 'បោះបង់', '取消')),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(dialogContext).colorScheme.error,
+                foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              icon: const Icon(Icons.delete_outline_rounded),
+              label: Text(_text('Delete', 'លុប', '删除')),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await UtilityBillService.deleteBill(billId: billId);
+
+      if (!mounted) return;
+
+      _showMessage(
+        _text(
+          'Bill deleted successfully.',
+          'បានលុបវិក្កយបត្រដោយជោគជ័យ។',
+          '账单删除成功。',
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      _showMessage(e.toString().replaceFirst('Exception: ', ''), isError: true);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -533,11 +517,7 @@ class _UtilityBillManagementScreenState
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  _text(
-                    'Utility Bills',
-                    'វិក្កយបត្រសេវាកម្ម',
-                    '公用事业账单',
-                  ),
+                  _text('Utility Bills', 'វិក្កយបត្រសេវាកម្ម', '公用事业账单'),
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 27,
@@ -567,9 +547,7 @@ class _UtilityBillManagementScreenState
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.25),
-              ),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
             ),
             child: const Icon(
               Icons.receipt_long_rounded,
@@ -584,21 +562,15 @@ class _UtilityBillManagementScreenState
 
   Widget _buildServiceCards(BuildContext context) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance
-          .collection('utilityBills')
-          .snapshots(),
+      stream: FirebaseFirestore.instance.collection('utilityBills').snapshots(),
       builder: (context, snapshot) {
         final bills = snapshot.data?.docs ?? [];
         final unpaid = bills.where((doc) {
-          return (doc.data()['status'] ?? 'unpaid')
-                  .toString()
-                  .toLowerCase() ==
+          return (doc.data()['status'] ?? 'unpaid').toString().toLowerCase() ==
               'unpaid';
         }).length;
         final paid = bills.where((doc) {
-          return (doc.data()['status'] ?? '')
-                  .toString()
-                  .toLowerCase() ==
+          return (doc.data()['status'] ?? '').toString().toLowerCase() ==
               'paid';
         }).length;
 
@@ -758,11 +730,7 @@ class _UtilityBillManagementScreenState
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _text(
-                          'Create a bill',
-                          'បង្កើតវិក្កយបត្រ',
-                          '创建账单',
-                        ),
+                        _text('Create a bill', 'បង្កើតវិក្កយបត្រ', '创建账单'),
                         style: TextStyle(
                           color: scheme.onSurface,
                           fontSize: 18,
@@ -812,21 +780,17 @@ class _UtilityBillManagementScreenState
                   ),
                   itemBuilder: (context, index) {
                     final service = _services[index];
-                    final selected =
-                        _selectedUtilityType == service['id'];
+                    final selected = _selectedUtilityType == service['id'];
                     final color = service['color'] as Color;
                     final light = service['light'] as Color;
 
                     return Material(
-                      color: selected
-                          ? light
-                          : scheme.surfaceContainerLow,
+                      color: selected ? light : scheme.surfaceContainerLow,
                       borderRadius: BorderRadius.circular(17),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(17),
                         onTap: () => setState(
-                          () => _selectedUtilityType =
-                              service['id'] as String,
+                          () => _selectedUtilityType = service['id'] as String,
                         ),
                         child: Container(
                           padding: const EdgeInsets.all(10),
@@ -835,8 +799,9 @@ class _UtilityBillManagementScreenState
                             border: Border.all(
                               color: selected
                                   ? color
-                                  : scheme.outlineVariant
-                                      .withValues(alpha: 0.5),
+                                  : scheme.outlineVariant.withValues(
+                                      alpha: 0.5,
+                                    ),
                               width: selected ? 2 : 1,
                             ),
                           ),
@@ -853,9 +818,7 @@ class _UtilityBillManagementScreenState
                                 _serviceName(service['id'] as String),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  color: selected
-                                      ? color
-                                      : scheme.onSurface,
+                                  color: selected ? color : scheme.onSurface,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -874,11 +837,7 @@ class _UtilityBillManagementScreenState
               controller: _customerIdController,
               textInputAction: TextInputAction.next,
               decoration: InputDecoration(
-                labelText: _text(
-                  'Customer ID',
-                  'លេខសម្គាល់អតិថិជន',
-                  '客户编号',
-                ),
+                labelText: _text('Customer ID', 'លេខសម្គាល់អតិថិជន', '客户编号'),
                 hintText: _text(
                   'Enter customer ID',
                   'បញ្ចូលលេខសម្គាល់អតិថិជន',
@@ -906,15 +865,12 @@ class _UtilityBillManagementScreenState
             const SizedBox(height: 15),
             TextFormField(
               controller: _amountController,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               textInputAction: TextInputAction.done,
               decoration: InputDecoration(
-                labelText: _text(
-                  'Bill amount',
-                  'ចំនួនទឹកប្រាក់',
-                  '账单金额',
-                ),
+                labelText: _text('Bill amount', 'ចំនួនទឹកប្រាក់', '账单金额'),
                 hintText: '0.00',
                 prefixText: '\$ ',
                 prefixIcon: const Icon(Icons.attach_money_rounded),
@@ -956,11 +912,7 @@ class _UtilityBillManagementScreenState
                 label: Text(
                   _isCreating
                       ? _text('Creating...', 'កំពុងបង្កើត...', '正在创建...')
-                      : _text(
-                          'Create bill',
-                          'បង្កើតវិក្កយបត្រ',
-                          '创建账单',
-                        ),
+                      : _text('Create bill', 'បង្កើតវិក្កយបត្រ', '创建账单'),
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 style: FilledButton.styleFrom(
@@ -1088,11 +1040,7 @@ class _UtilityBillManagementScreenState
               return Column(
                 children: [
                   for (final doc in bills)
-                    _buildBillCard(
-                      context,
-                      billId: doc.id,
-                      bill: doc.data(),
-                    ),
+                    _buildBillCard(context, billId: doc.id, bill: doc.data()),
                 ],
               );
             },
@@ -1123,9 +1071,7 @@ class _UtilityBillManagementScreenState
       decoration: BoxDecoration(
         color: scheme.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.6),
-        ),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1227,9 +1173,7 @@ class _UtilityBillManagementScreenState
               OutlinedButton.icon(
                 onPressed: () => _editBill(billId, bill),
                 icon: const Icon(Icons.edit_rounded, size: 17),
-                label: Text(
-                  _text('Edit', 'កែប្រែ', '编辑'),
-                ),
+                label: Text(_text('Edit', 'កែប្រែ', '编辑')),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: color,
                   side: BorderSide(color: color.withValues(alpha: 0.6)),
@@ -1238,19 +1182,18 @@ class _UtilityBillManagementScreenState
                   ),
                 ),
               ),
-              
-                if (!isPaid)
-                  IconButton(
-                    tooltip: _text(
-                      'Delete unpaid bill',
-                      'លុបវិក្កយបត្រដែលមិនទាន់បង់',
-                      '删除未付款账单',
-                    ),
-                    onPressed: () => _deleteBill(billId, bill),
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    color: scheme.error,
-                  ),
 
+              if (!isPaid)
+                IconButton(
+                  tooltip: _text(
+                    'Delete unpaid bill',
+                    'លុបវិក្កយបត្រដែលមិនទាន់បង់',
+                    '删除未付款账单',
+                  ),
+                  onPressed: () => _deleteBill(billId, bill),
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  color: scheme.error,
+                ),
             ],
           ),
         ],
@@ -1268,10 +1211,7 @@ class _UtilityBillManagementScreenState
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 18,
-        vertical: 30,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 30),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(20),
@@ -1293,10 +1233,7 @@ class _UtilityBillManagementScreenState
           Text(
             subtitle,
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: scheme.onSurfaceVariant,
-              fontSize: 12,
-            ),
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
           ),
         ],
       ),

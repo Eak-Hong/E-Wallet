@@ -2817,43 +2817,94 @@ class AppText {
         'Chinese': '手机充值',
       },
       'electricity_bill_payment_title': {
-      'English': 'Electricity Bill Payment',
-      'Khmer': 'ការទូទាត់វិក្កយបត្រអគ្គិសនី',
-      'Chinese': '电费缴纳',
-    },
-    'water_bill_payment_title': {
-      'English': 'Water Bill Payment',
-      'Khmer': 'ការទូទាត់វិក្កយបត្រទឹក',
-      'Chinese': '水费缴纳',
-    },
-    'garbage_bill_payment_title': {
-      'English': 'Garbage Bill Payment',
-      'Khmer': 'ការទូទាត់ថ្លៃសេវាប្រមូលសំរាម',
-      'Chinese': '垃圾处理费缴纳',
-    },
-    'review_and_pay': {
-    'English': 'Review and Pay',
-    'Khmer': 'ពិនិត្យ និងបង់ប្រាក់',
-    'Chinese': '审核并付款',
-  },
-    'e_wallet_amount_deducted_message': {
-    'English': 'The amount will be deducted from your E-Wallet balance.',
-    'Khmer': 'ចំនួនទឹកប្រាក់នឹងត្រូវកាត់ចេញពីសមតុល្យ E-Wallet របស់អ្នក។',
-    'Chinese': '该金额将从您的电子钱包余额中扣除。',
-  },
+        'English': 'Electricity Bill Payment',
+        'Khmer': 'ការទូទាត់វិក្កយបត្រអគ្គិសនី',
+        'Chinese': '电费缴纳',
+      },
+      'water_bill_payment_title': {
+        'English': 'Water Bill Payment',
+        'Khmer': 'ការទូទាត់វិក្កយបត្រទឹក',
+        'Chinese': '水费缴纳',
+      },
+      'garbage_bill_payment_title': {
+        'English': 'Garbage Bill Payment',
+        'Khmer': 'ការទូទាត់ថ្លៃសេវាប្រមូលសំរាម',
+        'Chinese': '垃圾处理费缴纳',
+      },
+      'review_and_pay': {
+        'English': 'Review and Pay',
+        'Khmer': 'ពិនិត្យ និងបង់ប្រាក់',
+        'Chinese': '审核并付款',
+      },
+      'e_wallet_amount_deducted_message': {
+        'English': 'The amount will be deducted from your E-Wallet balance.',
+        'Khmer': 'ចំនួនទឹកប្រាក់នឹងត្រូវកាត់ចេញពីសមតុល្យ E-Wallet របស់អ្នក។',
+        'Chinese': '该金额将从您的电子钱包余额中扣除。',
+      },
 
-    'utility_bill_paid_successfully': {
-      'English': '{utility} bill paid successfully.',
-      'Khmer': 'វិក្កយបត្រ{utility}ត្រូវបានបង់ដោយជោគជ័យ។',
-      'Chinese': '{utility}账单已成功支付。',
-    },
+      'utility_bill_paid_successfully': {
+        'English': '{utility} bill paid successfully.',
+        'Khmer': 'វិក្កយបត្រ{utility}ត្រូវបានបង់ដោយជោគជ័យ។',
+        'Chinese': '{utility}账单已成功支付。',
+      },
 
-    'reference_label': {
-      'English': 'Reference: {reference}',
-      'Khmer': 'លេខយោង៖ {reference}',
-      'Chinese': '参考编号：{reference}',
-    },
+      'reference_label': {
+        'English': 'Reference: {reference}',
+        'Khmer': 'លេខយោង៖ {reference}',
+        'Chinese': '参考编号：{reference}',
+      },
 
+      'add_money_request_submitted': {
+        'English':
+            'Your Add Money request has been submitted and is pending admin approval.',
+        'Khmer':
+            'សំណើបញ្ចូលប្រាក់របស់អ្នកត្រូវបានដាក់ស្នើ ហើយកំពុងរង់ចាំការអនុម័តពីអ្នកគ្រប់គ្រង។',
+        'Chinese': '您的充值申请已提交，正在等待管理员审核。',
+      },
+
+      'qr_payment': {
+        'English': 'QR Payment',
+        'Khmer': 'ការទូទាត់តាម QR',
+        'Chinese': '二维码支付',
+      },
+
+      'receipt_required': {
+        'English': 'Please select your payment receipt.',
+        'Khmer': 'សូមជ្រើសរើសបង្កាន់ដៃទូទាត់ប្រាក់របស់អ្នក។',
+        'Chinese': '请选择您的付款凭证。',
+      },
+
+      'choose_receipt': {
+        'English': 'Choose Payment Receipt',
+        'Khmer': 'ជ្រើសរើសបង្កាន់ដៃទូទាត់ប្រាក់',
+        'Chinese': '选择付款凭证',
+      },
+
+      'replace_receipt': {
+        'English': 'Replace Receipt',
+        'Khmer': 'ប្តូរបង្កាន់ដៃ',
+        'Chinese': '更换凭证',
+      },
+
+      'receipt_selected': {
+        'English': 'Selected receipt',
+        'Khmer': 'បង្កាន់ដៃដែលបានជ្រើសរើស',
+        'Chinese': '已选择的凭证',
+      },
+
+      'receipt_upload_failed': {
+        'English': 'Unable to select or upload the receipt. Please try again.',
+        'Khmer': 'មិនអាចជ្រើសរើស ឬបង្ហោះបង្កាន់ដៃបានទេ។ សូមព្យាយាមម្តងទៀត។',
+        'Chinese': '无法选择或上传付款凭证，请重试。',
+      },
+
+      'qr_payment_instructions': {
+        'English':
+            'Scan the QR code to pay, then select a screenshot or photo of your payment receipt. Your request will remain pending until an administrator reviews it.',
+        'Khmer':
+            'ស្កេន QR Code ដើម្បីទូទាត់ប្រាក់ បន្ទាប់មកជ្រើសរើសរូបថត ឬរូបថតអេក្រង់នៃបង្កាន់ដៃទូទាត់ប្រាក់។ សំណើរបស់អ្នកនឹងរង់ចាំរហូតដល់អ្នកគ្រប់គ្រងពិនិត្យ។',
+        'Chinese': '扫描二维码完成付款，然后选择付款凭证的照片或截图。您的申请将在管理员审核前保持待处理状态。',
+      },
     };
 
     return translations[key]?[language] ?? translations[key]?['English'] ?? key;
