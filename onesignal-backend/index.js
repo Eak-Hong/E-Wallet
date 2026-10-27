@@ -41,6 +41,75 @@ if (!oneSignalAppId || !oneSignalApiKey) {
 console.log("OneSignal App ID loaded.");
 console.log("OneSignal REST API Key loaded.");
 
+
+    /**
+     * Send a request-status push to one specific E-Wallet user.
+     * Notification failures are logged and never thrown into wallet logic.
+     */
+    async function sendRequestStatusPush({
+      userId,
+      title,
+      message,
+      type,
+      requestId,
+    }) {
+      try {
+        if (!userId || !title || !message || !type || !requestId) {
+          console.error("Request push skipped: required data missing.");
+          return false;
+        }
+
+        const response = await fetch(
+          "https://api.onesignal.com/notifications",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Key ${oneSignalApiKey}`,
+            },
+            body: JSON.stringify({
+              app_id: oneSignalAppId,
+              include_aliases: {
+                external_id: [userId],
+              },
+              target_channel: "push",
+              headings: {
+                en: title,
+              },
+              contents: {
+                en: message,
+              },
+              data: {
+                type: type,
+                requestId: requestId,
+              },
+            }),
+          },
+        );
+
+        const responseData = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          console.error(
+            "Request push failed:",
+            response.status,
+            JSON.stringify(responseData),
+          );
+          return false;
+        }
+
+        console.log("Request push accepted:", type, requestId);
+        return true;
+      } catch (error) {
+        console.error(
+          "Request push error:",
+          error.code || error.message,
+        );
+        return false;
+      }
+    }
+
+
 const app = express();
 app.use(cors());
 
@@ -897,6 +966,7 @@ const PORT = process.env.PORT || 3000;
           return {
             success: true,
             amount: amount,
+            userId: userId,
           };
         });
 
@@ -943,12 +1013,24 @@ const PORT = process.env.PORT || 3000;
           });
         }
 
+
+        const notificationSent = await sendRequestStatusPush({
+          userId: result.userId,
+          title: "Add Money Approved",
+          message:
+            `Your Add Money request of $${result.amount.toFixed(2)} has been approved.`,
+          type: "add_money_approved",
+          requestId: requestId,
+        });
+
         return res.status(200).json({
           success: true,
           message: "Add Money request approved.",
           requestId: requestId,
           amount: result.amount,
+          notificationSent: notificationSent,
         });
+
       } catch (error) {
         console.error(
           "approve-add-money-request failed:",
@@ -1014,6 +1096,129 @@ async function authenticateWithdrawalAdmin(req, res) {
     email: account.email,
   };
 }
+
+
+    /**
+     * Reject a pending Add Money request.
+     * No wallet balance changes are made because the request
+     * has not been approved or credited.
+     */
+    app.post("/reject-add-money-request", async (req, res) => {
+      try {
+        const reviewer = await authenticateWithdrawalAdmin(req, res);
+        if (!reviewer) return;
+
+        const rawRequestId = req.body?.requestId;
+
+          if (
+            typeof rawRequestId !== "string" ||
+            rawRequestId.trim().length < 1 ||
+            rawRequestId.length > 200 ||
+            rawRequestId.includes("/")
+          ) {
+            return res.status(400).json({
+              success: false,
+              message: "A valid request ID is required.",
+            });
+          }
+
+          const requestId = rawRequestId.trim();
+
+        const requestRef = db.collection("transactions").doc(requestId);
+
+        const result = await db.runTransaction(async (transaction) => {
+          const requestSnapshot = await transaction.get(requestRef);
+
+          if (!requestSnapshot.exists) {
+            return { error: "REQUEST_NOT_FOUND" };
+          }
+
+          const request = requestSnapshot.data();
+
+          if (
+            request.requestType !== "add_money" ||
+            request.requestStatus !== "pending" ||
+            String(request.status || "").toLowerCase() !== "pending"
+          ) {
+            return { error: "REQUEST_NOT_PENDING" };
+          }
+
+          if (
+            typeof request.userId !== "string" ||
+            !request.userId.trim() ||
+            typeof request.amount !== "number" ||
+            !Number.isFinite(request.amount) ||
+            request.amount <= 0
+          ) {
+            return { error: "INVALID_REQUEST_DATA" };
+          }
+
+          transaction.update(requestRef, {
+            status: "rejected",
+            requestStatus: "rejected",
+            rejectedBy: reviewer.uid,
+            rejectedAt: FieldValue.serverTimestamp(),
+          });
+
+          return {
+            success: true,
+            userId: request.userId,
+            amount: request.amount,
+          };
+        });
+
+        if (result.error) {
+          const errors = {
+            REQUEST_NOT_FOUND: [404, "Request not found."],
+            REQUEST_NOT_PENDING: [
+              409,
+              "Only pending Add Money requests can be rejected.",
+            ],
+            INVALID_REQUEST_DATA: [
+              400,
+              "The Add Money request data is invalid.",
+            ],
+          };
+
+          const [statusCode, message] = errors[result.error] || [
+            400,
+            "Unable to reject Add Money request.",
+          ];
+
+          return res.status(statusCode).json({
+            success: false,
+            message,
+          });
+        }
+
+        const notificationSent = await sendRequestStatusPush({
+          userId: result.userId,
+          title: "Add Money Rejected",
+          message:
+            `Your Add Money request of $${result.amount.toFixed(2)} has been rejected.`,
+          type: "add_money_rejected",
+          requestId,
+        });
+
+        return res.status(200).json({
+          success: true,
+          message: "Add Money request rejected.",
+          requestId,
+          notificationSent,
+        });
+      } catch (error) {
+        console.error(
+          "reject-add-money-request failed:",
+          error.code || error.message,
+        );
+
+        return res.status(500).json({
+          success: false,
+          message: "Unable to reject Add Money request.",
+        });
+      }
+    });
+
 
 /**
  * Calculate today's date and UTC boundaries using Cambodia UTC+7.
@@ -1668,7 +1873,8 @@ app.post("/reject-withdraw-request", async (req, res) => {
         return {
           success: true,
           refunded: true,
-          amount,
+          amount: amount,
+          userId: userId,
         };
       }
 
@@ -1688,6 +1894,7 @@ app.post("/reject-withdraw-request", async (req, res) => {
         success: true,
         refunded: false,
         amount: null,
+        userId: request.userId,
       };
     });
 
@@ -1719,13 +1926,24 @@ app.post("/reject-withdraw-request", async (req, res) => {
       });
     }
 
-    return res.status(200).json({
-      success: true,
-      message: "Withdrawal request rejected.",
-      requestId,
-      refunded: result.refunded,
-      amount: result.amount,
-    });
+
+      const notificationSent = await sendRequestStatusPush({
+        userId: result.userId,
+        title: "Withdrawal Rejected",
+        message: "Your withdrawal request has been rejected.",
+        type: "withdrawal_rejected",
+        requestId: requestId,
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: "Withdrawal request rejected.",
+        requestId,
+        refunded: result.refunded,
+        amount: result.amount,
+        notificationSent: notificationSent,
+      });
+
   } catch (error) {
     console.error(
       "reject-withdraw-request failed:",
