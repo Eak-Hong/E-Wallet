@@ -1958,6 +1958,113 @@ app.post("/reject-withdraw-request", async (req, res) => {
 });
 
 
+    app.post("/send-request-submitted-notification", async (req, res) => {
+      try {
+        // Authenticate the signed-in user.
+        const authHeader = req.get("Authorization") || "";
+        const match = authHeader.match(/^Bearer (.+)$/);
+
+        if (!match) {
+          return res.status(401).json({
+            success: false,
+            message: "Authentication required.",
+          });
+        }
+
+        const decoded = await auth.verifyIdToken(match[1]);
+        const userId = decoded.uid;
+
+        const requestId = String(req.body?.requestId || "").trim();
+        const requestType = String(req.body?.requestType || "")
+          .trim()
+          .toLowerCase();
+
+        if (
+          !requestId ||
+          requestId.includes("/") ||
+          requestId.length > 200 ||
+          !["add_money", "withdraw_money"].includes(requestType)
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Valid request ID and request type are required.",
+          });
+        }
+
+        // Read the saved request.
+        const requestRef = db.collection("transactions").doc(requestId);
+        const requestDoc = await requestRef.get();
+
+        if (!requestDoc.exists) {
+          return res.status(404).json({
+            success: false,
+            message: "Request not found.",
+          });
+        }
+
+        const request = requestDoc.data() || {};
+
+        // Users may only notify themselves about their own requests.
+        if (request.userId !== userId) {
+          return res.status(403).json({
+            success: false,
+            message: "You cannot notify another user's request.",
+          });
+        }
+
+        if (
+          String(request.requestType || "").toLowerCase() !== requestType ||
+          String(request.status || "").toLowerCase() !== "pending" ||
+          String(request.requestStatus || "").toLowerCase() !== "pending"
+        ) {
+          return res.status(409).json({
+            success: false,
+            message: "The request is not pending or its type does not match.",
+          });
+        }
+
+        let title;
+        let message;
+        let notificationType;
+
+        if (requestType === "add_money") {
+          title = "Add Money pending";
+          message = "Your add money request has been submitted.";
+          notificationType = "add_money_request_submitted";
+        } else {
+          title = "Withdraw Money pending";
+          message = "Your withdraw money request has been submitted.";
+          notificationType = "withdraw_money_request_submitted";
+        }
+
+        const notificationSent = await sendRequestStatusPush({
+          userId,
+          title,
+          message,
+          type: notificationType,
+          requestId,
+        });
+
+        return res.status(200).json({
+          success: true,
+          notificationSent,
+          message: notificationSent
+            ? "Request submission notification sent to OneSignal."
+            : "Request saved, but notification was not confirmed.",
+        });
+      } catch (error) {
+        console.error(
+          "send-request-submitted-notification failed:",
+          error.code || error.message,
+        );
+
+        return res.status(500).json({
+          success: false,
+          message: "Unable to send request submission notification.",
+        });
+      }
+    });
+
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`OneSignal backend running on port ${PORT}`);
