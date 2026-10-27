@@ -1043,6 +1043,25 @@ function getCambodiaDayBounds() {
   };
 }
 
+  /**
+   * Validate a real calendar date in YYYY-MM-DD format.
+   */
+  function isValidReservationDate(value) {
+    if (
+      typeof value !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(value)
+    ) {
+      return false;
+    }
+
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+
+    return (
+      Number.isFinite(parsed.getTime()) &&
+      parsed.toISOString().slice(0, 10) === value
+    );
+  }
+
 /**
  * Send a withdrawal-approved push using separate claim fields.
  * Notification failures never reverse a completed withdrawal.
@@ -1188,7 +1207,10 @@ async function sendWithdrawalApprovedNotification(
 }
 
 /**
- * Approve a pending withdrawal and deduct the wallet balance atomically.
+ * Approve a pending withdrawal.
+ *
+ * New requests have already reserved (deducted) their funds at submission.
+ * Legacy requests without fundsReserved are deducted at approval.
  */
 app.post("/approve-withdraw-request", async (req, res) => {
   try {
@@ -1216,15 +1238,17 @@ app.post("/approve-withdraw-request", async (req, res) => {
     const result = await db.runTransaction(async (tx) => {
       const requestDoc = await tx.get(requestRef);
 
-      if (!requestDoc.exists) return { error: "NOT_FOUND" };
+      if (!requestDoc.exists) {
+        return { error: "NOT_FOUND" };
+      }
 
       const request = requestDoc.data() || {};
 
-            if (request.requestType !== "withdraw_money") {
+      if (request.requestType !== "withdraw_money") {
         return { error: "NOT_PENDING" };
       }
 
-      // Recover an already-approved withdrawal without deducting again.
+      // Safely recover an already-approved request without deducting again.
       if (
         request.requestStatus === "completed" &&
         String(request.status || "").toLowerCase() === "completed" &&
@@ -1255,9 +1279,13 @@ app.post("/approve-withdraw-request", async (req, res) => {
       const userId = request.userId;
       const walletId = request.walletId;
       const rawAmount = request.amount;
-      const amount = typeof rawAmount === "number"
-        ? Math.abs(rawAmount)
-        : NaN;
+
+      const amount =
+        typeof rawAmount === "number" &&
+        Number.isFinite(rawAmount) &&
+        rawAmount < 0
+          ? Math.abs(rawAmount)
+          : NaN;
 
       if (
         typeof userId !== "string" ||
@@ -1271,10 +1299,27 @@ app.post("/approve-withdraw-request", async (req, res) => {
         return { error: "INVALID_REQUEST" };
       }
 
+      const fundsReserved = request.fundsReserved === true;
+
+      // Validate reservation metadata before reading or changing the wallet.
+      if (fundsReserved) {
+        if (
+          typeof request.reservedAmount !== "number" ||
+          !Number.isFinite(request.reservedAmount) ||
+          request.reservedAmount !== amount ||
+          !isValidReservationDate(request.reservedDate) ||
+          request.reservedDate > today
+        ) {
+          return { error: "INVALID_REQUEST" };
+        }
+      }
+
       const walletRef = db.collection("wallets").doc(userId);
       const walletDoc = await tx.get(walletRef);
 
-      if (!walletDoc.exists) return { error: "WALLET_NOT_FOUND" };
+      if (!walletDoc.exists) {
+        return { error: "WALLET_NOT_FOUND" };
+      }
 
       const wallet = walletDoc.data() || {};
 
@@ -1292,55 +1337,127 @@ app.post("/approve-withdraw-request", async (req, res) => {
         return { error: "INVALID_BALANCE" };
       }
 
-      if (balance < amount) return { error: "INSUFFICIENT_BALANCE" };
+      if (fundsReserved) {
+        // The funds were deducted when this request was submitted.
+        // Do not deduct them again during approval.
 
-      // Count only completed withdrawals dated within Cambodia's current day.
-      const historyQuery = db.collection("transactions")
-        .where("userId", "==", userId)
-        .where("type", "==", "Expense")
-        .where("date", ">=", Timestamp.fromDate(start))
-        .where("date", "<", Timestamp.fromDate(tomorrow));
+        // If this reservation was created on an earlier day, count it
+        // against today's withdrawal limit when it is approved today.
+        if (request.reservedDate !== today) {
+          const historyQuery = db
+            .collection("transactions")
+            .where("userId", "==", userId)
+            .where("type", "==", "Expense")
+            .where("date", ">=", Timestamp.fromDate(start))
+            .where("date", "<", Timestamp.fromDate(tomorrow));
 
-      const historySnapshot = await tx.get(historyQuery);
-      let historyTotal = 0;
+          const historySnapshot = await tx.get(historyQuery);
+          let historyTotal = 0;
 
-      for (const doc of historySnapshot.docs) {
-        const item = doc.data() || {};
+          for (const doc of historySnapshot.docs) {
+            const item = doc.data() || {};
 
-        if (
-          String(item.status || "").toLowerCase() === "completed" &&
-          String(item.title || "").startsWith("Withdraw Money")
-        ) {
-          const itemAmount = item.amount;
+            if (
+              String(item.status || "").toLowerCase() === "completed" &&
+              String(item.title || "").startsWith("Withdraw Money")
+            ) {
+              const itemAmount = item.amount;
 
-          if (typeof itemAmount === "number" && Number.isFinite(itemAmount)) {
-            historyTotal += Math.abs(itemAmount);
+              if (
+                typeof itemAmount === "number" &&
+                Number.isFinite(itemAmount)
+              ) {
+                historyTotal += Math.abs(itemAmount);
+              }
+            }
+          }
+
+          const storedTotal =
+            wallet.withdrawDailyDate === today &&
+            typeof wallet.withdrawDailyTotal === "number" &&
+            Number.isFinite(wallet.withdrawDailyTotal) &&
+            wallet.withdrawDailyTotal >= 0
+              ? wallet.withdrawDailyTotal
+              : 0;
+
+          const todayTotal = Math.max(storedTotal, historyTotal);
+
+          if (todayTotal + amount > 50000) {
+            return { error: "DAILY_LIMIT" };
+          }
+
+          tx.set(
+            walletRef,
+            {
+              withdrawDailyDate: today,
+              withdrawDailyTotal: todayTotal + amount,
+              updatedAt: FieldValue.serverTimestamp(),
+            },
+            { merge: true },
+          );
+        }
+      } else {
+        // Legacy requests did not reserve funds at submission.
+        // Preserve the old approval-time deduction behavior.
+        if (balance < amount) {
+          return { error: "INSUFFICIENT_BALANCE" };
+        }
+
+        const historyQuery = db
+          .collection("transactions")
+          .where("userId", "==", userId)
+          .where("type", "==", "Expense")
+          .where("date", ">=", Timestamp.fromDate(start))
+          .where("date", "<", Timestamp.fromDate(tomorrow));
+
+        const historySnapshot = await tx.get(historyQuery);
+        let historyTotal = 0;
+
+        for (const doc of historySnapshot.docs) {
+          const item = doc.data() || {};
+
+          if (
+            String(item.status || "").toLowerCase() === "completed" &&
+            String(item.title || "").startsWith("Withdraw Money")
+          ) {
+            const itemAmount = item.amount;
+
+            if (
+              typeof itemAmount === "number" &&
+              Number.isFinite(itemAmount)
+            ) {
+              historyTotal += Math.abs(itemAmount);
+            }
           }
         }
+
+        const storedTotal =
+          wallet.withdrawDailyDate === today &&
+          typeof wallet.withdrawDailyTotal === "number" &&
+          Number.isFinite(wallet.withdrawDailyTotal) &&
+          wallet.withdrawDailyTotal >= 0
+            ? wallet.withdrawDailyTotal
+            : 0;
+
+        const todayTotal = Math.max(storedTotal, historyTotal);
+
+        if (todayTotal + amount > 50000) {
+          return { error: "DAILY_LIMIT" };
+        }
+
+        tx.set(
+          walletRef,
+          {
+            balance: balance - amount,
+            withdrawDailyDate: today,
+            withdrawDailyTotal: todayTotal + amount,
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true },
+        );
       }
 
-      const storedTotal =
-        wallet.withdrawDailyDate === today &&
-        typeof wallet.withdrawDailyTotal === "number" &&
-        Number.isFinite(wallet.withdrawDailyTotal)
-          ? wallet.withdrawDailyTotal
-          : 0;
-
-      const todayTotal = Math.max(storedTotal, historyTotal);
-
-      if (todayTotal + amount > 50000) {
-        return { error: "DAILY_LIMIT" };
-      }
-
-      // All reads are complete before writes. The request can only be
-      // approved once because subsequent attempts fail the pending check.
-      tx.set(walletRef, {
-        balance: balance - amount,
-        withdrawDailyDate: today,
-        withdrawDailyTotal: todayTotal + amount,
-        updatedAt: FieldValue.serverTimestamp(),
-      }, { merge: true });
-
+      // Complete the request atomically with any required wallet changes.
       tx.update(requestRef, {
         status: "completed",
         requestStatus: "completed",
@@ -1360,10 +1477,19 @@ app.post("/approve-withdraw-request", async (req, res) => {
         NOT_PENDING: [409, "This withdrawal request is no longer pending."],
         INVALID_REQUEST: [400, "Invalid withdrawal request data."],
         WALLET_NOT_FOUND: [404, "Wallet not found."],
-        WALLET_ID_MISMATCH: [409, "The request wallet ID does not match the user's wallet."],
+        WALLET_ID_MISMATCH: [
+          409,
+          "The request wallet ID does not match the user's wallet.",
+        ],
         INVALID_BALANCE: [409, "Wallet balance is invalid."],
-        INSUFFICIENT_BALANCE: [409, "The wallet balance is insufficient for this withdrawal."],
-        DAILY_LIMIT: [409, "The daily withdrawal limit would be exceeded."],
+        INSUFFICIENT_BALANCE: [
+          409,
+          "The wallet balance is insufficient for this withdrawal.",
+        ],
+        DAILY_LIMIT: [
+          409,
+          "The daily withdrawal limit would be exceeded.",
+        ],
       };
 
       const [statusCode, message] = responses[result.error] || [
@@ -1371,24 +1497,27 @@ app.post("/approve-withdraw-request", async (req, res) => {
         "Unable to approve withdrawal request.",
       ];
 
-      return res.status(statusCode).json({ success: false, message });
+      return res.status(statusCode).json({
+        success: false,
+        message,
+      });
     }
 
-const notificationStatus =
-  await sendWithdrawalApprovedNotification(
-    requestId,
-    result.userId,
-    result.amount,
-  );
+    // Keep the existing approval push behavior.
+    const notificationStatus = await sendWithdrawalApprovedNotification(
+      requestId,
+      result.userId,
+      result.amount,
+    );
 
-return res.status(200).json({
-  success: true,
-  message: "Withdrawal request approved.",
-  requestId,
-  amount: result.amount,
-  userId: result.userId,
-  notificationStatus,
-});
+    return res.status(200).json({
+      success: true,
+      message: "Withdrawal request approved.",
+      requestId,
+      amount: result.amount,
+      userId: result.userId,
+      notificationStatus,
+    });
   } catch (error) {
     console.error(
       "approve-withdraw-request failed:",
@@ -1403,7 +1532,10 @@ return res.status(200).json({
 });
 
 /**
- * Reject a pending withdrawal without changing the wallet balance.
+ * Reject a pending withdrawal.
+ *
+ * New requests with fundsReserved are refunded atomically with rejection.
+ * Legacy requests without fundsReserved are not refunded.
  */
 app.post("/reject-withdraw-request", async (req, res) => {
   try {
@@ -1430,7 +1562,9 @@ app.post("/reject-withdraw-request", async (req, res) => {
     const result = await db.runTransaction(async (tx) => {
       const requestDoc = await tx.get(requestRef);
 
-      if (!requestDoc.exists) return { error: "NOT_FOUND" };
+      if (!requestDoc.exists) {
+        return { error: "NOT_FOUND" };
+      }
 
       const request = requestDoc.data() || {};
 
@@ -1442,6 +1576,104 @@ app.post("/reject-withdraw-request", async (req, res) => {
         return { error: "NOT_PENDING" };
       }
 
+      const fundsReserved = request.fundsReserved === true;
+
+      if (fundsReserved) {
+        const userId = request.userId;
+        const walletId = request.walletId;
+        const amount = Math.abs(request.amount);
+        const today = getCambodiaDayBounds().today;
+
+        // Validate all request metadata before reading or changing the wallet.
+        if (
+          typeof userId !== "string" ||
+          !userId.trim() ||
+          typeof walletId !== "string" ||
+          !walletId.trim() ||
+          typeof request.amount !== "number" ||
+          !Number.isFinite(request.amount) ||
+          request.amount >= 0 ||
+          !Number.isFinite(amount) ||
+          amount < 1 ||
+          amount > 50000 ||
+          typeof request.reservedAmount !== "number" ||
+          !Number.isFinite(request.reservedAmount) ||
+          request.reservedAmount !== amount ||
+          !isValidReservationDate(request.reservedDate) ||
+          request.reservedDate > today
+        ) {
+          return { error: "INVALID_REQUEST" };
+        }
+
+        const walletRef = db.collection("wallets").doc(userId.trim());
+        const walletDoc = await tx.get(walletRef);
+
+        if (!walletDoc.exists) {
+          return { error: "WALLET_NOT_FOUND" };
+        }
+
+        const wallet = walletDoc.data() || {};
+
+        if (wallet.walletId !== walletId) {
+          return { error: "WALLET_ID_MISMATCH" };
+        }
+
+        const balance = wallet.balance;
+
+        if (
+          typeof balance !== "number" ||
+          !Number.isFinite(balance) ||
+          balance < 0
+        ) {
+          return { error: "INVALID_BALANCE" };
+        }
+
+        const walletUpdate = {
+          balance: balance + amount,
+          updatedAt: FieldValue.serverTimestamp(),
+        };
+
+        // Remove the rejected reservation from today's counter only.
+        if (request.reservedDate === today) {
+          if (wallet.withdrawDailyDate !== today) {
+            return { error: "INVALID_DAILY_COUNTER" };
+          }
+
+          const currentDailyTotal = wallet.withdrawDailyTotal;
+
+          if (
+            typeof currentDailyTotal !== "number" ||
+            !Number.isFinite(currentDailyTotal) ||
+            currentDailyTotal < amount
+          ) {
+            return { error: "INVALID_DAILY_COUNTER" };
+          }
+
+          walletUpdate.withdrawDailyTotal = currentDailyTotal - amount;
+        }
+
+        // The refund and request rejection are committed together.
+        tx.set(walletRef, walletUpdate, { merge: true });
+
+        tx.update(requestRef, {
+          status: "rejected",
+          requestStatus: "rejected",
+          rejectedBy: {
+            uid: reviewer.uid,
+            email: reviewer.email,
+          },
+          rejectedAt: FieldValue.serverTimestamp(),
+        });
+
+        return {
+          success: true,
+          refunded: true,
+          amount,
+        };
+      }
+
+      // Legacy pending requests had no submission-time reservation.
+      // Do not refund these, because their funds were not deducted yet.
       tx.update(requestRef, {
         status: "rejected",
         requestStatus: "rejected",
@@ -1452,20 +1684,38 @@ app.post("/reject-withdraw-request", async (req, res) => {
         rejectedAt: FieldValue.serverTimestamp(),
       });
 
-      return { success: true };
+      return {
+        success: true,
+        refunded: false,
+        amount: null,
+      };
     });
 
-    if (result.error === "NOT_FOUND") {
-      return res.status(404).json({
-        success: false,
-        message: "Withdrawal request not found.",
-      });
-    }
+    const responses = {
+      NOT_FOUND: [404, "Withdrawal request not found."],
+      NOT_PENDING: [409, "This withdrawal request is no longer pending."],
+      INVALID_REQUEST: [400, "Invalid withdrawal request data."],
+      WALLET_NOT_FOUND: [404, "Wallet not found."],
+      WALLET_ID_MISMATCH: [
+        409,
+        "The request wallet ID does not match the user's wallet.",
+      ],
+      INVALID_BALANCE: [409, "Wallet balance is invalid."],
+      INVALID_DAILY_COUNTER: [
+        409,
+        "The wallet's daily withdrawal counter is inconsistent. No refund was made.",
+      ],
+    };
 
-    if (result.error === "NOT_PENDING") {
-      return res.status(409).json({
+    if (result.error) {
+      const [statusCode, message] = responses[result.error] || [
+        400,
+        "Unable to reject withdrawal request.",
+      ];
+
+      return res.status(statusCode).json({
         success: false,
-        message: "This withdrawal request is no longer pending.",
+        message,
       });
     }
 
@@ -1473,6 +1723,8 @@ app.post("/reject-withdraw-request", async (req, res) => {
       success: true,
       message: "Withdrawal request rejected.",
       requestId,
+      refunded: result.refunded,
+      amount: result.amount,
     });
   } catch (error) {
     console.error(
@@ -1486,7 +1738,6 @@ app.post("/reject-withdraw-request", async (req, res) => {
     });
   }
 });
-
 
 
 
