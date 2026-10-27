@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -16,41 +15,33 @@ class WithdrawMoneyScreen extends StatefulWidget {
   const WithdrawMoneyScreen({super.key});
 
   @override
-  State<WithdrawMoneyScreen> createState() =>
-      _WithdrawMoneyScreenState();
+  State<WithdrawMoneyScreen> createState() => _WithdrawMoneyScreenState();
 }
 
-class _WithdrawMoneyScreenState
-    extends State<WithdrawMoneyScreen> {
+class _WithdrawMoneyScreenState extends State<WithdrawMoneyScreen> {
   static const double _minimumWithdrawMoney = 1.0;
   static const double _maximumWithdrawMoney = 50000.0;
   static const double _dailyWithdrawLimit = 50000.0;
 
-  final TextEditingController amountController =
-      TextEditingController();
+  final TextEditingController amountController = TextEditingController();
 
-  final TextEditingController bankNameController =
-      TextEditingController();
+  final TextEditingController bankNameController = TextEditingController();
 
-  final TextEditingController accountNumberController =
-      TextEditingController();
+  final TextEditingController accountNumberController = TextEditingController();
 
   String selectedMethod = 'Bank Account';
 
   bool _isProcessing = false;
   double _balance = 0.0;
 
-  final List<String> withdrawalMethods = [
-    'Bank Account',
-  ];
+  final List<String> withdrawalMethods = ['Bank Account'];
 
   // ============================================================
   // FONT
   // ============================================================
 
   TextStyle get appFont {
-    final language =
-        LanguageService.languageNotifier.value;
+    final language = LanguageService.languageNotifier.value;
 
     switch (language) {
       case 'Khmer':
@@ -67,25 +58,19 @@ class _WithdrawMoneyScreenState
   // ============================================================
 
   Color get backgroundColor {
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return isDark
-        ? const Color(0xFF0F172A)
-        : const Color(0xFFF5F7FB);
+    return isDark ? const Color(0xFF0F172A) : const Color(0xFFF5F7FB);
   }
 
-  Color get cardColor =>
-      Theme.of(context).colorScheme.surfaceContainer;
+  Color get cardColor => Theme.of(context).colorScheme.surfaceContainer;
 
-  Color get textColor =>
-      Theme.of(context).colorScheme.onSurface;
+  Color get textColor => Theme.of(context).colorScheme.onSurface;
 
   Color get secondaryTextColor =>
       Theme.of(context).colorScheme.onSurfaceVariant;
 
-  Color get primaryColor =>
-      Theme.of(context).colorScheme.primary;
+  Color get primaryColor => Theme.of(context).colorScheme.primary;
 
   // ============================================================
   // INIT
@@ -100,9 +85,7 @@ class _WithdrawMoneyScreenState
 
   Future<void> _loadBalance() async {
     try {
-      final balance = await WalletService.getBalance(
-        UserService.currentUserId,
-      );
+      final balance = await WalletService.getBalance(UserService.currentUserId);
 
       if (!mounted) return;
 
@@ -117,9 +100,7 @@ class _WithdrawMoneyScreenState
 
   Future<void> _loadTransactions() async {
     try {
-      await TransactionService.loadTransactions(
-        UserService.currentUserId,
-      );
+      await TransactionService.loadTransactions(UserService.currentUserId);
 
       if (!mounted) return;
       setState(() {});
@@ -152,22 +133,15 @@ class _WithdrawMoneyScreenState
       SnackBar(
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         content: Row(
           children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              color: Colors.white,
-            ),
+            const Icon(Icons.error_outline_rounded, color: Colors.white),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 message,
-                style: appFont.copyWith(
-                  color: Colors.white,
-                ),
+                style: appFont.copyWith(color: Colors.white),
               ),
             ),
           ],
@@ -181,9 +155,7 @@ class _WithdrawMoneyScreenState
   // ============================================================
 
   DateTime _cambodiaDate(DateTime date) {
-    return date.toUtc().add(
-      const Duration(hours: 7),
-    );
+    return date.toUtc().add(const Duration(hours: 7));
   }
 
   // ============================================================
@@ -195,10 +167,8 @@ class _WithdrawMoneyScreenState
 
     final nowCambodia = _cambodiaDate(DateTime.now());
 
-    for (final transaction
-        in TransactionService.transactions) {
-      if (transaction['userId'] !=
-          UserService.currentUserId) {
+    for (final transaction in TransactionService.transactions) {
+      if (transaction['userId'] != UserService.currentUserId) {
         continue;
       }
 
@@ -206,14 +176,11 @@ class _WithdrawMoneyScreenState
         continue;
       }
 
-      if (!transaction['title']
-          .toString()
-          .startsWith('Withdraw Money')) {
+      if (!transaction['title'].toString().startsWith('Withdraw Money')) {
         continue;
       }
 
-      final status =
-          transaction['status']?.toString().toLowerCase();
+      final status = transaction['status']?.toString().toLowerCase();
 
       // Only count transactions explicitly marked completed.
       if (status != 'completed') {
@@ -250,53 +217,44 @@ class _WithdrawMoneyScreenState
   // ============================================================
 
   void _withdrawMoney() {
-    final amount = double.tryParse(
-      amountController.text.trim(),
-    );
+    final amount = double.tryParse(amountController.text.trim());
 
-    if (amount == null ||
-        !amount.isFinite ||
-        amount <= 0) {
+    if (amount == null || !amount.isFinite || amount <= 0) {
       _showError(AppText.get('invalid_amount'));
       return;
     }
 
     if (amount < _minimumWithdrawMoney) {
-      _showError(
-        AppText.get('minimum_withdraw_money'),
-      );
+      _showError(AppText.get('minimum_withdraw_money'));
       return;
     }
 
     if (amount > _maximumWithdrawMoney) {
-      _showError(
-        AppText.get('maximum_withdraw_money'),
-      );
+      _showError(AppText.get('maximum_withdraw_money'));
       return;
     }
 
     if (amount > _balance) {
       _showError(
-        AppText.get('insufficient_balance').replaceAll(
-          '{amount}',
-          '\$${_balance.toStringAsFixed(2)}',
-        ),
+        AppText.get(
+          'insufficient_balance',
+        ).replaceAll('{amount}', '\$${_balance.toStringAsFixed(2)}'),
       );
       return;
     }
 
     final todayWithdrawn = _getTodayWithdrawAmount();
 
-    final remaining = (_dailyWithdrawLimit - todayWithdrawn)
-        .clamp(0.0, _dailyWithdrawLimit);
+    final remaining = (_dailyWithdrawLimit - todayWithdrawn).clamp(
+      0.0,
+      _dailyWithdrawLimit,
+    );
 
     if (amount > remaining) {
       _showError(
-        AppText.get('daily_withdraw_money_limit')
-            .replaceAll(
-          '{amount}',
-          '\$${remaining.toStringAsFixed(2)}',
-        ),
+        AppText.get(
+          'daily_withdraw_money_limit',
+        ).replaceAll('{amount}', '\$${remaining.toStringAsFixed(2)}'),
       );
       return;
     }
@@ -307,19 +265,14 @@ class _WithdrawMoneyScreenState
     }
 
     if (accountNumberController.text.trim().isEmpty) {
-      _showError(
-        AppText.get('enter_bank_account_number'),
-      );
+      _showError(AppText.get('enter_bank_account_number'));
       return;
     }
 
-    final accountNumber =
-        accountNumberController.text.trim();
+    final accountNumber = accountNumberController.text.trim();
 
     if (!RegExp(r'^\d{8,20}$').hasMatch(accountNumber)) {
-      _showError(
-        AppText.get('invalid_bank_account_number'),
-      );
+      _showError(AppText.get('invalid_bank_account_number'));
       return;
     }
 
@@ -344,9 +297,7 @@ class _WithdrawMoneyScreenState
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: Colors.red.withValues(
-                    alpha: 0.12,
-                  ),
+                  color: Colors.red.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(13),
                 ),
                 child: const Icon(
@@ -415,12 +366,7 @@ class _WithdrawMoneyScreenState
               ],
             ),
           ),
-          actionsPadding: const EdgeInsets.fromLTRB(
-            16,
-            0,
-            16,
-            16,
-          ),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           actions: [
             TextButton(
               onPressed: () {
@@ -428,9 +374,7 @@ class _WithdrawMoneyScreenState
               },
               child: Text(
                 AppText.get('back'),
-                style: appFont.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: appFont.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
             ElevatedButton(
@@ -451,9 +395,7 @@ class _WithdrawMoneyScreenState
               ),
               child: Text(
                 AppText.get('confirm_withdrawal'),
-                style: appFont.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: appFont.copyWith(fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -466,12 +408,7 @@ class _WithdrawMoneyScreenState
   // REVIEW ITEM
   // ============================================================
 
-  Widget _reviewItem(
-    String label,
-    String value,
-    IconData icon,
-    Color color,
-  ) {
+  Widget _reviewItem(String label, String value, IconData icon, Color color) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -480,11 +417,7 @@ class _WithdrawMoneyScreenState
       ),
       child: Row(
         children: [
-          Icon(
-            icon,
-            size: 20,
-            color: color,
-          ),
+          Icon(icon, size: 20, color: color),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -515,7 +448,7 @@ class _WithdrawMoneyScreenState
   }
 
   // ============================================================
-  // PROCESS WITHDRAWAL
+  // PROCESS WITHDRAWAL REQUEST
   // ============================================================
 
   Future<void> _processWithdrawal(double amount) async {
@@ -550,9 +483,7 @@ class _WithdrawMoneyScreenState
                 Expanded(
                   child: Text(
                     AppText.get('processing_withdrawal'),
-                    style: appFont.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: appFont.copyWith(fontWeight: FontWeight.w600),
                   ),
                 ),
               ],
@@ -563,9 +494,7 @@ class _WithdrawMoneyScreenState
 
       processingDialogShown = true;
 
-      await Future.delayed(
-        const Duration(seconds: 2),
-      );
+      await Future.delayed(const Duration(seconds: 2));
 
       if (!mounted) return;
 
@@ -575,7 +504,7 @@ class _WithdrawMoneyScreenState
       }
 
       // ========================================================
-      // UPDATE WALLET
+      // VALIDATE SIGNED-IN USER
       // ========================================================
 
       final userId = UserService.currentUserId;
@@ -585,72 +514,40 @@ class _WithdrawMoneyScreenState
         return;
       }
 
-      final walletUpdated =
-          await WalletService.withdrawMoney(
-        userId,
-        amount,
-      );
+      // ========================================================
+      // CREATE PENDING REQUEST
+      // No wallet deduction and no OneSignal push here.
+      // ========================================================
+
+      final transactionId =
+          await TransactionService.createPendingWithdrawRequest(
+            userId: userId,
+            amount: amount,
+            bankName: bankNameController.text.trim(),
+            bankAccountNumber: accountNumberController.text.trim(),
+          );
+
+      if (transactionId != null) {
+        final notificationSent =
+            await OneSignalPaymentService.sendForPendingRequest(
+              requestId: transactionId,
+              requestType: 'withdraw_money',
+            );
+
+        debugPrint('Withdraw Money submission push sent: $notificationSent');
+      }
 
       if (!mounted) return;
 
-      if (!walletUpdated) {
-        _showError(
-          AppText.get('withdrawal_failed'),
-        );
+      if (transactionId == null) {
+        _showError(AppText.get('withdrawal_failed'));
         return;
       }
 
-      
-      // ========================================================
-      // SAVE TRANSACTION
-      // ========================================================
-
-          final transactionId =
-              await TransactionService.addTransaction(
-            userId: userId,
-            title:
-                'Withdraw Money to ${bankNameController.text.trim()}',
-            amount: -amount,
-            type: 'Expense',
-            method: 'Bank Account',
-            bankName: bankNameController.text.trim(),
-            bankAccountNumber:
-                accountNumberController.text.trim(),
-          );
-
-          // ========================================================
-          // SEND ONESIGNAL PUSH NOTIFICATION
-          // ========================================================
-
-          if (transactionId != null) {
-            final pushSent =
-                await OneSignalPaymentService.sendForTransaction(
-              transactionId: transactionId,
-            );
-
-            debugPrint(
-              'Withdrawal OneSignal push accepted: $pushSent',
-            );
-          } else {
-            debugPrint(
-              'Withdrawal push skipped: transaction was not saved.',
-            );
-          }
-
+      debugPrint('Withdrawal request submitted: $transactionId');
 
       // ========================================================
-      // SAVE NOTIFICATION
-      // ========================================================
-
-      await NotificationService.addNotification(
-        userId: userId,
-        type: 'withdrawn',
-        amount: amount,
-        personName: bankNameController.text.trim(),
-      );
-
-      // ========================================================
-      // UPDATE BALANCE AND SCREEN
+      // REFRESH BALANCE AND TRANSACTIONS
       // ========================================================
 
       await _loadBalance();
@@ -663,30 +560,23 @@ class _WithdrawMoneyScreenState
       accountNumberController.clear();
 
       // ========================================================
-      // SUCCESS NOTIFICATION
+      // SHOW PENDING CONFIRMATION
       // ========================================================
 
       if (SettingsService.areNotificationsEnabled(userId)) {
         AppNotification.show(
           context: context,
-          title: AppText.get('withdrawal_successful'),
-          message: AppText.get(
-            'withdrawal_successful_message',
-          ).replaceAll(
-            '{amount}',
-            '\$${amount.toStringAsFixed(2)}',
-          ),
-          icon: Icons.account_balance_rounded,
+          title: AppText.get('pending'),
+          message: AppText.get('withdraw_request_submitted'),
+          icon: Icons.hourglass_top_rounded,
         );
       }
     } catch (error, stackTrace) {
-      debugPrint('Withdrawal error: $error');
-      debugPrint('Withdrawal stack trace: $stackTrace');
+      debugPrint('Withdrawal request error: $error');
+      debugPrint('Withdrawal request stack trace: $stackTrace');
 
       if (mounted) {
-        _showError(
-          AppText.get('withdrawal_failed'),
-        );
+        _showError(AppText.get('withdrawal_failed'));
       }
     } finally {
       if (processingDialogShown && mounted) {
@@ -716,13 +606,8 @@ class _WithdrawMoneyScreenState
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      labelStyle: appFont.copyWith(
-        fontSize: 13,
-      ),
-      hintStyle: appFont.copyWith(
-        fontSize: 13,
-        color: secondaryTextColor,
-      ),
+      labelStyle: appFont.copyWith(fontSize: 13),
+      hintStyle: appFont.copyWith(fontSize: 13, color: secondaryTextColor),
       prefixIcon: Container(
         margin: const EdgeInsets.all(8),
         width: 38,
@@ -731,42 +616,26 @@ class _WithdrawMoneyScreenState
           color: color.withValues(alpha: 0.10),
           borderRadius: BorderRadius.circular(11),
         ),
-        child: Icon(
-          icon,
-          color: color,
-          size: 20,
-        ),
+        child: Icon(icon, color: color, size: 20),
       ),
       filled: true,
       fillColor: cardColor,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 16,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(
-          color: Theme.of(context)
-              .colorScheme
-              .outline
-              .withValues(alpha: 0.10),
+          color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.10),
         ),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(
-          color: Theme.of(context)
-              .colorScheme
-              .outline
-              .withValues(alpha: 0.10),
+          color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.10),
         ),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(
-          color: color,
-          width: 1.5,
-        ),
+        borderSide: BorderSide(color: color, width: 1.5),
       ),
     );
   }
@@ -775,11 +644,7 @@ class _WithdrawMoneyScreenState
   // SECTION TITLE
   // ============================================================
 
-  Widget _sectionTitle(
-    String title,
-    IconData icon,
-    Color color,
-  ) {
+  Widget _sectionTitle(String title, IconData icon, Color color) {
     return Row(
       children: [
         Container(
@@ -789,11 +654,7 @@ class _WithdrawMoneyScreenState
             color: color.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(11),
           ),
-          child: Icon(
-            icon,
-            color: color,
-            size: 19,
-          ),
+          child: Icon(icon, color: color, size: 19),
         ),
         const SizedBox(width: 10),
         Text(
@@ -815,26 +676,25 @@ class _WithdrawMoneyScreenState
   Widget _dailyLimitCard() {
     final todayWithdrawn = _getTodayWithdrawAmount();
 
-    final remaining = (_dailyWithdrawLimit - todayWithdrawn)
-        .clamp(0.0, _dailyWithdrawLimit);
+    final remaining = (_dailyWithdrawLimit - todayWithdrawn).clamp(
+      0.0,
+      _dailyWithdrawLimit,
+    );
 
-    final progress =
-        (todayWithdrawn / _dailyWithdrawLimit).clamp(0.0, 1.0);
+    final progress = (todayWithdrawn / _dailyWithdrawLimit).clamp(0.0, 1.0);
 
     final progressColor = progress >= 0.9
         ? Colors.red
         : progress >= 0.7
-            ? Colors.red
-            : Colors.green;
+        ? Colors.red
+        : Colors.green;
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: cardColor,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: progressColor.withValues(alpha: 0.15),
-        ),
+        border: Border.all(color: progressColor.withValues(alpha: 0.15)),
       ),
       child: Column(
         children: [
@@ -894,11 +754,8 @@ class _WithdrawMoneyScreenState
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 7,
-              backgroundColor:
-                  progressColor.withValues(alpha: 0.10),
-              valueColor: AlwaysStoppedAnimation<Color>(
-                progressColor,
-              ),
+              backgroundColor: progressColor.withValues(alpha: 0.10),
+              valueColor: AlwaysStoppedAnimation<Color>(progressColor),
             ),
           ),
         ],
@@ -933,17 +790,11 @@ class _WithdrawMoneyScreenState
           ),
           body: SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
-              18,
-              8,
-              18,
-              30,
-            ),
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 30),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // HEADER
-
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(22),
@@ -959,9 +810,7 @@ class _WithdrawMoneyScreenState
                     borderRadius: BorderRadius.circular(26),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.red.withValues(
-                          alpha: 0.22,
-                        ),
+                        color: Colors.red.withValues(alpha: 0.22),
                         blurRadius: 18,
                         offset: const Offset(0, 9),
                       ),
@@ -973,9 +822,7 @@ class _WithdrawMoneyScreenState
                         width: 58,
                         height: 58,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(
-                            alpha: 0.18,
-                          ),
+                          color: Colors.white.withValues(alpha: 0.18),
                           borderRadius: BorderRadius.circular(18),
                         ),
                         child: const Icon(
@@ -987,13 +834,10 @@ class _WithdrawMoneyScreenState
                       const SizedBox(width: 15),
                       Expanded(
                         child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              AppText.get(
-                                'withdraw_money_from_wallet',
-                              ),
+                              AppText.get('withdraw_money_from_wallet'),
                               style: appFont.copyWith(
                                 color: Colors.white,
                                 fontSize: 20,
@@ -1002,13 +846,9 @@ class _WithdrawMoneyScreenState
                             ),
                             const SizedBox(height: 5),
                             Text(
-                              AppText.get(
-                                'withdraw_money_description',
-                              ),
+                              AppText.get('withdraw_money_description'),
                               style: appFont.copyWith(
-                                color: Colors.white.withValues(
-                                  alpha: 0.85,
-                                ),
+                                color: Colors.white.withValues(alpha: 0.85),
                                 fontSize: 12,
                               ),
                             ),
@@ -1022,7 +862,6 @@ class _WithdrawMoneyScreenState
                 const SizedBox(height: 22),
 
                 // BALANCE CARD
-
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(18),
@@ -1036,9 +875,7 @@ class _WithdrawMoneyScreenState
                         width: 46,
                         height: 46,
                         decoration: BoxDecoration(
-                          color: Colors.green.withValues(
-                            alpha: 0.12,
-                          ),
+                          color: Colors.green.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: const Icon(
@@ -1049,8 +886,7 @@ class _WithdrawMoneyScreenState
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               AppText.get('available_balance'),
@@ -1078,13 +914,11 @@ class _WithdrawMoneyScreenState
                 const SizedBox(height: 18),
 
                 // DAILY LIMIT
-
                 _dailyLimitCard(),
 
                 const SizedBox(height: 24),
 
                 // BANK INFORMATION
-
                 _sectionTitle(
                   AppText.get('bank_information'),
                   Icons.account_balance_rounded,
@@ -1119,7 +953,6 @@ class _WithdrawMoneyScreenState
                 const SizedBox(height: 25),
 
                 // AMOUNT
-
                 _sectionTitle(
                   AppText.get('amount'),
                   Icons.attach_money_rounded,
@@ -1130,39 +963,37 @@ class _WithdrawMoneyScreenState
 
                 TextField(
                   controller: amountController,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(
+                  keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
                   style: appFont.copyWith(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                   ),
-                  decoration: _inputDecoration(
-                    label: AppText.get('amount'),
-                    hint: AppText.get('enter_amount'),
-                    icon: Icons.attach_money_rounded,
-                    iconColor: Colors.red,
-                  ).copyWith(
-                    prefixText: '\$ ',
-                    prefixStyle: appFont.copyWith(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.red,
-                    ),
-                  ),
+                  decoration:
+                      _inputDecoration(
+                        label: AppText.get('amount'),
+                        hint: AppText.get('enter_amount'),
+                        icon: Icons.attach_money_rounded,
+                        iconColor: Colors.red,
+                      ).copyWith(
+                        prefixText: '\$ ',
+                        prefixStyle: appFont.copyWith(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.red,
+                        ),
+                      ),
                 ),
 
                 const SizedBox(height: 28),
 
                 // WITHDRAW BUTTON
-
                 SizedBox(
                   width: double.infinity,
                   height: 58,
                   child: ElevatedButton(
-                    onPressed:
-                        _isProcessing ? null : _withdrawMoney,
+                    onPressed: _isProcessing ? null : _withdrawMoney,
                     style: ElevatedButton.styleFrom(
                       elevation: 0,
                       backgroundColor: Colors.red,
@@ -1181,8 +1012,7 @@ class _WithdrawMoneyScreenState
                             ),
                           )
                         : Row(
-                            mainAxisAlignment:
-                                MainAxisAlignment.center,
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               const Icon(
                                 Icons.account_balance_rounded,
@@ -1190,9 +1020,7 @@ class _WithdrawMoneyScreenState
                               ),
                               const SizedBox(width: 9),
                               Text(
-                                AppText.get(
-                                  'withdraw_money_button',
-                                ),
+                                AppText.get('withdraw_money_button'),
                                 style: appFont.copyWith(
                                   fontSize: 16,
                                   fontWeight: FontWeight.bold,

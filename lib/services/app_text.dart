@@ -2905,6 +2905,14 @@ class AppText {
             'ស្កេន QR Code ដើម្បីទូទាត់ប្រាក់ បន្ទាប់មកជ្រើសរើសរូបថត ឬរូបថតអេក្រង់នៃបង្កាន់ដៃទូទាត់ប្រាក់។ សំណើរបស់អ្នកនឹងរង់ចាំរហូតដល់អ្នកគ្រប់គ្រងពិនិត្យ។',
         'Chinese': '扫描二维码完成付款，然后选择付款凭证的照片或截图。您的申请将在管理员审核前保持待处理状态。',
       },
+
+      'withdraw_request_submitted': {
+        'English':
+            'Your withdrawal request has been submitted and is pending admin approval. Your balance will only be deducted after approval.',
+        'Khmer':
+            'សំណើដកប្រាក់របស់អ្នកត្រូវបានដាក់ស្នើ ហើយកំពុងរង់ចាំការអនុម័តពីអ្នកគ្រប់គ្រង។ សមតុល្យរបស់អ្នកនឹងត្រូវកាត់បន្ទាប់ពីការអនុម័តប៉ុណ្ណោះ។',
+        'Chinese': '您的提现申请已提交，正在等待管理员审核。只有审核通过后才会扣除您的余额。',
+      },
     };
 
     return translations[key]?[language] ?? translations[key]?['English'] ?? key;

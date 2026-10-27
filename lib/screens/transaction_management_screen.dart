@@ -91,6 +91,7 @@ class _TransactionManagementScreenState
       case 'failed':
       case 'cancelled':
       case 'canceled':
+      case 'rejected':
         return Colors.red;
       default:
         return blue;
@@ -781,6 +782,94 @@ class _TransactionManagementScreenState
                     ),
                   ),
                   const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.red,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                      ),
+                      onPressed: () =>
+                          _rejectAddMoneyRequest(id, dialogContext),
+                      icon: const Icon(Icons.cancel_outlined),
+                      label: const Text('Reject Add Money'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+
+                if (data['requestType'] == 'withdraw_money' &&
+                    data['requestStatus'] == 'pending' &&
+                    (data['status'] ?? '').toString().toLowerCase() ==
+                        'pending') ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: green,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                      ),
+                      onPressed: () =>
+                          _approveWithdrawRequest(id, dialogContext),
+                      icon: const Icon(Icons.check_circle_outline_rounded),
+                      label: const Text('Approve Withdrawal'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.red,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                      ),
+                      onPressed: () =>
+                          _rejectWithdrawRequest(id, dialogContext),
+                      icon: const Icon(Icons.cancel_outlined),
+                      label: const Text('Reject Withdrawal'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+
+                if (data['requestType'] == 'withdraw_money' &&
+                    data['requestStatus'] == 'completed' &&
+                    (data['status'] ?? '').toString().toLowerCase() ==
+                        'completed' &&
+                    data['withdrawalPushStatus'] != 'sent') ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: orange,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                      ),
+                      onPressed: () => _approveWithdrawRequest(
+                        id,
+                        dialogContext,
+                        retryNotification: true,
+                      ),
+                      icon: const Icon(Icons.notifications_active_outlined),
+                      label: const Text('Retry Withdrawal Notification'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                 ],
                 const SizedBox(height: 6),
 
@@ -882,6 +971,306 @@ class _TransactionManagementScreenState
             result['message']?.toString() ?? 'Add Money request approved.',
           ),
           backgroundColor: green,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Future<void> _rejectAddMoneyRequest(
+    String requestId,
+    BuildContext dialogContext,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: dialogContext,
+      builder: (context) => AlertDialog(
+        title: const Text('Reject Add Money'),
+        content: const Text(
+          'Are you sure you want to reject this Add Money request?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Reject'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        throw Exception('Please sign in again.');
+      }
+
+      final token = await user.getIdToken(true);
+      if (token == null || token.isEmpty) {
+        throw Exception('Unable to authenticate. Please sign in again.');
+      }
+
+      final response = await http.post(
+        Uri.parse(
+          'https://ewallet-onesignal-backend.onrender.com/'
+          'reject-add-money-request',
+        ),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'requestId': requestId}),
+      );
+
+      final Map<String, dynamic> result =
+          jsonDecode(response.body) as Map<String, dynamic>;
+
+      if (response.statusCode < 200 ||
+          response.statusCode >= 300 ||
+          result['success'] != true) {
+        throw Exception(
+          result['message']?.toString() ??
+              'Unable to reject Add Money request.',
+        );
+      }
+
+      if (!mounted) return;
+
+      if (dialogContext.mounted) {
+        Navigator.of(dialogContext).pop();
+      }
+
+      final notificationSent = result['notificationSent'] == true;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            notificationSent
+                ? 'Add Money request rejected. Notification sent.'
+                : 'Add Money request rejected. Notification was not confirmed.',
+          ),
+          backgroundColor: notificationSent ? green : Colors.orange,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Future<void> _approveWithdrawRequest(
+    String requestId,
+    BuildContext dialogContext, {
+    bool retryNotification = false,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: dialogContext,
+      builder: (context) => AlertDialog(
+        title: Text(
+          retryNotification
+              ? 'Retry Withdrawal Notification'
+              : 'Approve Withdrawal',
+        ),
+        content: Text(
+          retryNotification
+              ? 'Retry sending the notification for this already-approved withdrawal? The wallet will not be debited again.'
+              : 'Approve this withdrawal and deduct the amount from the user’s wallet?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(retryNotification ? 'Retry Notification' : 'Approve'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        throw Exception('Please sign in again.');
+      }
+
+      final token = await user.getIdToken(true);
+      if (token == null || token.isEmpty) {
+        throw Exception('Unable to authenticate. Please sign in again.');
+      }
+
+      final response = await http.post(
+        Uri.parse(
+          'https://ewallet-onesignal-backend.onrender.com/approve-withdraw-request',
+        ),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'requestId': requestId}),
+      );
+
+      final Map<String, dynamic> result =
+          jsonDecode(response.body) as Map<String, dynamic>;
+
+      if (response.statusCode < 200 ||
+          response.statusCode >= 300 ||
+          result['success'] != true) {
+        throw Exception(
+          result['message']?.toString() ??
+              'Unable to approve withdrawal request.',
+        );
+      }
+
+      if (!mounted) return;
+
+      if (dialogContext.mounted) {
+        Navigator.of(dialogContext).pop();
+      }
+
+      final notificationStatus = (result['notificationStatus'] ?? '')
+          .toString();
+
+      String feedback;
+      Color feedbackColor;
+
+      if (notificationStatus == 'sent') {
+        feedback = 'Withdrawal approved and notification sent.';
+        feedbackColor = green;
+      } else if (notificationStatus == 'failed') {
+        feedback =
+            'Withdrawal approved, but the notification failed. '
+            'Reopen the request and retry the notification.';
+        feedbackColor = Colors.orange;
+      } else if (notificationStatus == 'in_progress') {
+        feedback =
+            'Withdrawal approved. The notification is still processing. '
+            'Please check again shortly.';
+        feedbackColor = Colors.orange;
+      } else {
+        feedback =
+            'Withdrawal approved. Notification status: '
+            '${notificationStatus.isEmpty ? 'unknown' : notificationStatus}.';
+        feedbackColor = Colors.orange;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(feedback), backgroundColor: feedbackColor),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Future<void> _rejectWithdrawRequest(
+    String requestId,
+    BuildContext dialogContext,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: dialogContext,
+      builder: (context) => AlertDialog(
+        title: const Text('Reject Withdrawal'),
+        content: const Text(
+          'Are you sure you want to reject this withdrawal request? '
+          'The user’s wallet balance will not be deducted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Reject'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        throw Exception('Please sign in again.');
+      }
+
+      final token = await user.getIdToken(true);
+      if (token == null || token.isEmpty) {
+        throw Exception('Unable to authenticate. Please sign in again.');
+      }
+
+      final response = await http.post(
+        Uri.parse(
+          'https://ewallet-onesignal-backend.onrender.com/reject-withdraw-request',
+        ),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'requestId': requestId}),
+      );
+
+      final Map<String, dynamic> result =
+          jsonDecode(response.body) as Map<String, dynamic>;
+
+      if (response.statusCode < 200 ||
+          response.statusCode >= 300 ||
+          result['success'] != true) {
+        throw Exception(
+          result['message']?.toString() ??
+              'Unable to reject withdrawal request.',
+        );
+      }
+
+      if (!mounted) return;
+
+      if (dialogContext.mounted) {
+        Navigator.of(dialogContext).pop();
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result['message']?.toString() ?? 'Withdrawal request rejected.',
+          ),
+          backgroundColor: Colors.orange,
         ),
       );
     } catch (error) {

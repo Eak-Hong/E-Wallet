@@ -746,6 +746,16 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
             : null,
       );
 
+      if (requestId != null) {
+        final notificationSent =
+            await OneSignalPaymentService.sendForPendingRequest(
+              requestId: requestId,
+              requestType: 'add_money',
+            );
+
+        debugPrint('Add Money submission push sent: $notificationSent');
+      }
+
       if (!mounted) return;
 
       if (processingDialogShown) {
