@@ -209,6 +209,12 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     try {
+      // Capture the preferences selected on the login screen.
+      final String selectedLoginLanguage =
+          LanguageService.languageNotifier.value;
+
+      final bool selectedLoginDarkMode = SettingsService.darkModeNotifier.value;
+
       // ========================================================
       // FIREBASE AUTHENTICATION
       // ========================================================
@@ -295,6 +301,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
       await SettingsService.loadUserSettings(userId);
 
+      // Apply the preferences selected on the login screen
+      // instead of keeping the account's previous preferences.
+      await LanguageService.setLanguage(userId, selectedLoginLanguage);
+
+      await SettingsService.setDarkModeEnabled(userId, selectedLoginDarkMode);
+
       // ========================================================
       // CHECK TWO-FACTOR AUTHENTICATION
       // ========================================================
@@ -355,24 +367,18 @@ class _LoginScreenState extends State<LoginScreen> {
         throw StateError('Session token was not saved.');
       }
 
+      await SessionMonitor.start(
+        userId: userId,
+        token: sessionToken,
+        onSessionReplaced: () {
+          debugPrint('SESSION REPLACED: Navigating to login screen');
 
-        await SessionMonitor.start(
-          userId: userId,
-          token: sessionToken,
-          onSessionReplaced: () {
-            debugPrint(
-              'SESSION REPLACED: Navigating to login screen',
-            );
-
-            appNavigatorKey.currentState?.pushAndRemoveUntil(
-              MaterialPageRoute<void>(
-                builder: (_) => const LoginScreen(),
-              ),
-              (route) => false,
-            );
-          },
-        );
-
+          appNavigatorKey.currentState?.pushAndRemoveUntil(
+            MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+            (route) => false,
+          );
+        },
+      );
 
       try {
         if (kIsWeb) {

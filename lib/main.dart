@@ -1,4 +1,4 @@
-
+import 'screens/language_selection_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -7,24 +7,17 @@ import 'firebase_options.dart';
 import 'services/settings_service.dart';
 import 'services/language_service.dart';
 import 'package:onesignal_flutter/onesignal_flutter.dart';
-import 'screens/session_gate.dart';
 import 'app_navigator.dart';
-
-
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   // Initialize OneSignal on Android and iOS.
   // Web initialization is handled by web/index.html.
   if (!kIsWeb) {
-    OneSignal.initialize(
-      'bcdc90d6-30fe-4d64-a757-1ac53bb90c0f',
-    );
+    OneSignal.initialize('bcdc90d6-30fe-4d64-a757-1ac53bb90c0f');
 
     await OneSignal.Notifications.requestPermission(true);
   }
@@ -51,11 +44,9 @@ class EWalletApp extends StatelessWidget {
               theme: _lightTheme(),
               darkTheme: _darkTheme(),
 
-              themeMode: isDarkMode
-                  ? ThemeMode.dark
-                  : ThemeMode.light,
+              themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
 
-              home: const SessionGate(),
+              home: const StartupGate(),
             );
           },
         );
@@ -81,9 +72,7 @@ class EWalletApp extends StatelessWidget {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.white,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
       textTheme: GoogleFonts.notoSansKhmerTextTheme(),
     );
@@ -107,13 +96,9 @@ class EWalletApp extends StatelessWidget {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: const Color(0xFF1E1E1E),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
-      textTheme: GoogleFonts.notoSansKhmerTextTheme(
-        ThemeData.dark().textTheme,
-      ),
+      textTheme: GoogleFonts.notoSansKhmerTextTheme(ThemeData.dark().textTheme),
     );
   }
 }
