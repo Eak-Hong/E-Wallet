@@ -13,6 +13,7 @@ import '../services/app_notification.dart';
 import '../services/language_service.dart';
 import '../services/app_text.dart';
 import '../services/transfer_pin_service.dart';
+import '../widgets/transaction_animation_dialog.dart';
 
 import 'set_transfer_pin_screen.dart';
 
@@ -48,11 +49,11 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
 
   double _balance = 0.0;
 
-    static const double _minimumTransfer = 1.0;
-    static const double _maximumTransfer = 50000.0;
-    static const double _dailyTransferLimit = 50000.0;
+  static const double _minimumTransfer = 1.0;
+  static const double _maximumTransfer = 50000.0;
+  static const double _dailyTransferLimit = 50000.0;
 
-    double _todaySentAmount = 0.0;
+  double _todaySentAmount = 0.0;
 
   // ============================================================
   // CONTROLLERS
@@ -60,8 +61,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
 
   final TextEditingController amountController = TextEditingController();
 
-  final TextEditingController accountNumberController =
-      TextEditingController();
+  final TextEditingController accountNumberController = TextEditingController();
 
   // ============================================================
   // FONT
@@ -119,70 +119,63 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     });
   }
 
-    Future<void> _loadTodaySentAmount() async {
-      final String userId = UserService.currentUserId;
+  Future<void> _loadTodaySentAmount() async {
+    final String userId = UserService.currentUserId;
 
-      if (userId.isEmpty) return;
+    if (userId.isEmpty) return;
 
-      try {
-        final DateTime cambodiaNow =
-            DateTime.now().toUtc().add(const Duration(hours: 7));
+    try {
+      final DateTime cambodiaNow = DateTime.now().toUtc().add(
+        const Duration(hours: 7),
+      );
 
-        final DateTime startUtc = DateTime.utc(
-          cambodiaNow.year,
-          cambodiaNow.month,
-          cambodiaNow.day,
-        ).subtract(const Duration(hours: 7));
+      final DateTime startUtc = DateTime.utc(
+        cambodiaNow.year,
+        cambodiaNow.month,
+        cambodiaNow.day,
+      ).subtract(const Duration(hours: 7));
 
-        final DateTime endUtc =
-            startUtc.add(const Duration(days: 1));
+      final DateTime endUtc = startUtc.add(const Duration(days: 1));
 
-        final snapshot = await FirebaseFirestore.instance
-            .collection('transactions')
-            .where('userId', isEqualTo: userId)
-            .where(
-              'date',
-              isGreaterThanOrEqualTo: Timestamp.fromDate(startUtc),
-            )
-            .where(
-              'date',
-              isLessThan: Timestamp.fromDate(endUtc),
-            )
-            .get();
+      final snapshot = await FirebaseFirestore.instance
+          .collection('transactions')
+          .where('userId', isEqualTo: userId)
+          .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(startUtc))
+          .where('date', isLessThan: Timestamp.fromDate(endUtc))
+          .get();
 
-        double total = 0.0;
+      double total = 0.0;
 
-        for (final doc in snapshot.docs) {
-          final data = doc.data();
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
 
-          if ((data['status'] ?? '').toString().toLowerCase() !=
-              'completed') {
-            continue;
-          }
-
-          if (data['type'] != 'Expense') continue;
-
-          final String title = (data['title'] ?? '').toString();
-
-          // Only outgoing transfers count toward the transfer limit.
-          if (!title.startsWith('Sent to')) continue;
-
-          final amount = data['amount'];
-
-          if (amount is num) {
-            total += amount.abs().toDouble();
-          }
+        if ((data['status'] ?? '').toString().toLowerCase() != 'completed') {
+          continue;
         }
 
-        if (!mounted) return;
+        if (data['type'] != 'Expense') continue;
 
-        setState(() {
-          _todaySentAmount = total;
-        });
-      } catch (e) {
-        debugPrint('LOAD TODAY SENT AMOUNT ERROR: $e');
+        final String title = (data['title'] ?? '').toString();
+
+        // Only outgoing transfers count toward the transfer limit.
+        if (!title.startsWith('Sent to')) continue;
+
+        final amount = data['amount'];
+
+        if (amount is num) {
+          total += amount.abs().toDouble();
+        }
       }
+
+      if (!mounted) return;
+
+      setState(() {
+        _todaySentAmount = total;
+      });
+    } catch (e) {
+      debugPrint('LOAD TODAY SENT AMOUNT ERROR: $e');
     }
+  }
 
   // ============================================================
   // DISPOSE
@@ -250,10 +243,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
-          content: Text(
-            message,
-            style: appFont,
-          ),
+          content: Text(message, style: appFont),
         ),
       );
   }
@@ -281,15 +271,9 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
       recipientAccountNumber = account['accountNumber'];
     });
 
-    final String name =
-        account['name'] ?? AppText.get('unknown');
+    final String name = account['name'] ?? AppText.get('unknown');
 
-    _showMessage(
-      AppText.get('recipient_selected').replaceAll(
-        '{name}',
-        name,
-      ),
-    );
+    _showMessage(AppText.get('recipient_selected').replaceAll('{name}', name));
   }
 
   // ============================================================
@@ -318,27 +302,21 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     }
 
     // Wait until the user stops typing before searching Firestore.
-    _accountSearchTimer = Timer(
-      const Duration(milliseconds: 500),
-      () {
-        _findAccountAutomatically(accountNumber);
-      },
-    );
+    _accountSearchTimer = Timer(const Duration(milliseconds: 500), () {
+      _findAccountAutomatically(accountNumber);
+    });
   }
 
   // ============================================================
   // AUTO FIND ACCOUNT
   // ============================================================
 
-  Future<void> _findAccountAutomatically(
-    String accountNumber,
-  ) async {
+  Future<void> _findAccountAutomatically(String accountNumber) async {
     if (_isProcessing || _isFindingAccount) {
       return;
     }
 
-    final int? accountNumberInt =
-        int.tryParse(accountNumber);
+    final int? accountNumberInt = int.tryParse(accountNumber);
 
     if (accountNumberInt == null) {
       return;
@@ -353,15 +331,12 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     });
 
     try {
-      final QuerySnapshot<Map<String, dynamic>> result =
-          await FirebaseFirestore.instance
-              .collection('users')
-              .where(
-                'accountNumber',
-                isEqualTo: accountNumberInt,
-              )
-              .limit(1)
-              .get();
+      final QuerySnapshot<Map<String, dynamic>> result = await FirebaseFirestore
+          .instance
+          .collection('users')
+          .where('accountNumber', isEqualTo: accountNumberInt)
+          .limit(1)
+          .get();
 
       if (!mounted) {
         return;
@@ -369,8 +344,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
 
       // Make sure the user has not changed the account
       // number while Firestore was searching.
-      if (accountNumberController.text.trim() !=
-          accountNumber) {
+      if (accountNumberController.text.trim() != accountNumber) {
         return;
       }
 
@@ -378,11 +352,9 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
         return;
       }
 
-      final DocumentSnapshot<Map<String, dynamic>> userDoc =
-          result.docs.first;
+      final DocumentSnapshot<Map<String, dynamic>> userDoc = result.docs.first;
 
-      final Map<String, dynamic> data =
-          userDoc.data() ?? {};
+      final Map<String, dynamic> data = userDoc.data() ?? {};
 
       final String userId = userDoc.id;
 
@@ -394,9 +366,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
           recipientAccountNumber = null;
         });
 
-        _showMessage(
-          AppText.get('cannot_send_self'),
-        );
+        _showMessage(AppText.get('cannot_send_self'));
 
         return;
       }
@@ -406,15 +376,12 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
         'name': data['fullName']?.toString() ?? '',
         'email': data['email']?.toString() ?? '',
         'phone': data['phone']?.toString() ?? '',
-        'accountNumber':
-            data['accountNumber']?.toString() ?? '',
+        'accountNumber': data['accountNumber']?.toString() ?? '',
       };
 
       _selectRecipient(account);
     } catch (e) {
-      debugPrint(
-        'AUTO FIND ACCOUNT ERROR: $e',
-      );
+      debugPrint('AUTO FIND ACCOUNT ERROR: $e');
     } finally {
       if (mounted) {
         setState(() {
@@ -445,13 +412,9 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
   // ============================================================
 
   Future<bool> _ensureTransferPin() async {
-    final String userId =
-        UserService.currentUserId;
+    final String userId = UserService.currentUserId;
 
-    final bool hasPin =
-        await TransferPinService.hasTransferPin(
-      userId,
-    );
+    final bool hasPin = await TransferPinService.hasTransferPin(userId);
 
     if (!mounted) {
       return false;
@@ -465,8 +428,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     // OLD USER WITHOUT TRANSFER PIN
     // ----------------------------------------------------------
 
-    final bool? shouldSetPin =
-        await showDialog<bool>(
+    final bool? shouldSetPin = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
@@ -479,62 +441,38 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: primaryColor.withValues(
-                    alpha: 0.12,
-                  ),
-                  borderRadius:
-                      BorderRadius.circular(14),
+                  color: primaryColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(
-                  Icons.lock_outline_rounded,
-                  color: primaryColor,
-                ),
+                child: Icon(Icons.lock_outline_rounded, color: primaryColor),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  AppText.get(
-                    'transfer_pin_required',
-                  ),
-                  style: appFont.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+                  AppText.get('transfer_pin_required'),
+                  style: appFont.copyWith(fontWeight: FontWeight.bold),
                 ),
               ),
             ],
           ),
           content: Text(
-            AppText.get(
-              'create_transfer_pin_required_message',
-            ),
-            style: appFont.copyWith(
-              color: secondaryTextColor,
-              height: 1.5,
-            ),
+            AppText.get('create_transfer_pin_required_message'),
+            style: appFont.copyWith(color: secondaryTextColor, height: 1.5),
           ),
           actions: [
             TextButton(
               onPressed: () {
-                Navigator.of(dialogContext)
-                    .pop(false);
+                Navigator.of(dialogContext).pop(false);
               },
-              child: Text(
-                AppText.get('cancel'),
-                style: appFont,
-              ),
+              child: Text(AppText.get('cancel'), style: appFont),
             ),
             ElevatedButton(
               onPressed: () {
-                Navigator.of(dialogContext)
-                    .pop(true);
+                Navigator.of(dialogContext).pop(true);
               },
               child: Text(
-                AppText.get(
-                  'set_transfer_pin',
-                ),
-                style: appFont.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                AppText.get('set_transfer_pin'),
+                style: appFont.copyWith(fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -553,10 +491,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) =>
-            SetTransferPinScreen(
-          userId: userId,
-        ),
+        builder: (context) => SetTransferPinScreen(userId: userId),
       ),
     );
 
@@ -582,13 +517,8 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     // RECIPIENT
     // ----------------------------------------------------------
 
-    if (recipientId == null ||
-        recipientId!.trim().isEmpty) {
-      _showMessage(
-        AppText.get(
-          'select_recipient_first',
-        ),
-      );
+    if (recipientId == null || recipientId!.trim().isEmpty) {
+      _showMessage(AppText.get('select_recipient_first'));
       return;
     }
 
@@ -596,36 +526,28 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     // AMOUNT
     // ----------------------------------------------------------
 
-    final double? amount =
-        double.tryParse(
-      amountController.text.trim(),
-    );
+    final double? amount = double.tryParse(amountController.text.trim());
 
     if (amount == null || amount <= 0) {
-      _showMessage(
-        AppText.get('invalid_amount'),
-      );
+      _showMessage(AppText.get('invalid_amount'));
       return;
     }
 
-      if (amount < _minimumTransfer) {
-        _showMessage(AppText.get('minimum_transfer'));
-        return;
-      }
+    if (amount < _minimumTransfer) {
+      _showMessage(AppText.get('minimum_transfer'));
+      return;
+    }
 
-      if (amount > _maximumTransfer) {
-        _showMessage(
-          AppText.get('maximum_transfer'),
-        );
-        return;
-      }
+    if (amount > _maximumTransfer) {
+      _showMessage(AppText.get('maximum_transfer'));
+      return;
+    }
 
     // ----------------------------------------------------------
     // BALANCE
     // ----------------------------------------------------------
 
-    final double currentBalance =
-        await WalletService.getBalance(
+    final double currentBalance = await WalletService.getBalance(
       UserService.currentUserId,
     );
 
@@ -637,10 +559,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
       _showMessage(
         AppText.get(
           'insufficient_balance',
-        ).replaceAll(
-          '{amount}',
-          '\$${currentBalance.toStringAsFixed(2)}',
-        ),
+        ).replaceAll('{amount}', '\$${currentBalance.toStringAsFixed(2)}'),
       );
       return;
     }
@@ -653,27 +572,24 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
 
     if (!mounted) return;
 
-    final double remainingDailyLimit =
-        (_dailyTransferLimit - _todaySentAmount)
-            .clamp(0.0, _dailyTransferLimit)
-            .toDouble();
+    final double remainingDailyLimit = (_dailyTransferLimit - _todaySentAmount)
+        .clamp(0.0, _dailyTransferLimit)
+        .toDouble();
 
-      if (amount > remainingDailyLimit) {
-        _showMessage(
-          AppText.get('daily_send_limit').replaceAll(
-            '{amount}',
-            '\$${remainingDailyLimit.toStringAsFixed(2)}',
-          ),
-        );
-        return;
-      }
+    if (amount > remainingDailyLimit) {
+      _showMessage(
+        AppText.get(
+          'daily_send_limit',
+        ).replaceAll('{amount}', '\$${remainingDailyLimit.toStringAsFixed(2)}'),
+      );
+      return;
+    }
 
     // ----------------------------------------------------------
     // REMAINING BALANCE
     // ----------------------------------------------------------
 
-    final double remainingBalance =
-        currentBalance - amount;
+    final double remainingBalance = currentBalance - amount;
 
     setState(() {
       _isProcessing = true;
@@ -683,8 +599,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     // TRANSFER PIN CHECK
     // ----------------------------------------------------------
 
-    final bool pinAvailable =
-        await _ensureTransferPin();
+    final bool pinAvailable = await _ensureTransferPin();
 
     if (!mounted) {
       return;
@@ -701,8 +616,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     // CONFIRM TRANSFER
     // ----------------------------------------------------------
 
-    final bool? confirmed =
-        await _showConfirmDialog(
+    final bool? confirmed = await _showConfirmDialog(
       amount,
       currentBalance,
       remainingBalance,
@@ -723,8 +637,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     // TRANSFER PIN VERIFICATION
     // ----------------------------------------------------------
 
-    final bool pinVerified =
-        await _showTransferPinDialog();
+    final bool pinVerified = await _showTransferPinDialog();
 
     if (!mounted) {
       return;
@@ -741,8 +654,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     // COMPLETE TRANSFER
     // ----------------------------------------------------------
 
-    final bool success =
-        await _completeTransfer(amount);
+    final bool success = await _completeTransfer(amount);
 
     if (!mounted) {
       return;
@@ -753,12 +665,10 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
         _isProcessing = false;
       });
 
-    await _loadBalance();
-    await _loadTodaySentAmount();
+      await _loadBalance();
+      await _loadTodaySentAmount();
 
-      _showMessage(
-        AppText.get('transfer_failed'),
-      );
+      _showMessage(AppText.get('transfer_failed'));
 
       return;
     }
@@ -767,9 +677,17 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
       _isProcessing = false;
     });
 
-    _showMessage(
-      AppText.get('transfer_success'),
+    await showTransactionAnimationDialog(
+      context: context,
+      type: TransactionAnimationType.transferSuccess,
+      title: AppText.get('transfer_success'),
+      message:'',
+      buttonText: AppText.get('done'),
     );
+
+    if (!mounted) {
+      return;
+    }
 
     await _loadBalance();
     await _loadTodaySentAmount();
@@ -780,21 +698,16 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
   // ============================================================
 
   Future<bool> _showTransferPinDialog() async {
-    final TextEditingController pinController =
-        TextEditingController();
+    final TextEditingController pinController = TextEditingController();
 
     bool isVerifying = false;
 
-    final bool? result =
-        await showDialog<bool>(
+    final bool? result = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
         return StatefulBuilder(
-          builder: (
-            context,
-            setDialogState,
-          ) {
+          builder: (context, setDialogState) {
             // ====================================================
             // ADD DIGIT
             // ====================================================
@@ -827,8 +740,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
               }
 
               setDialogState(() {
-                pinController.text =
-                    pinController.text.substring(
+                pinController.text = pinController.text.substring(
                   0,
                   pinController.text.length - 1,
                 );
@@ -844,26 +756,18 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                 return;
               }
 
-              final String pin =
-                  pinController.text.trim();
+              final String pin = pinController.text.trim();
 
               if (pin.length != 6) {
-                ScaffoldMessenger.of(
-                  dialogContext,
-                ).hideCurrentSnackBar();
+                ScaffoldMessenger.of(dialogContext).hideCurrentSnackBar();
 
-                ScaffoldMessenger.of(
-                  dialogContext,
-                ).showSnackBar(
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
                   SnackBar(
                     content: Text(
-                      AppText.get(
-                        'enter_all_6_digits',
-                      ),
+                      AppText.get('enter_all_6_digits'),
                       style: appFont,
                     ),
-                    behavior:
-                        SnackBarBehavior.floating,
+                    behavior: SnackBarBehavior.floating,
                   ),
                 );
 
@@ -874,11 +778,8 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                 isVerifying = true;
               });
 
-              final bool valid =
-                  await TransferPinService
-                      .verifyTransferPin(
-                userId:
-                    UserService.currentUserId,
+              final bool valid = await TransferPinService.verifyTransferPin(
+                userId: UserService.currentUserId,
                 pin: pin,
               );
 
@@ -892,31 +793,22 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                   pinController.clear();
                 });
 
-                ScaffoldMessenger.of(
-                  dialogContext,
-                ).hideCurrentSnackBar();
+                ScaffoldMessenger.of(dialogContext).hideCurrentSnackBar();
 
-                ScaffoldMessenger.of(
-                  dialogContext,
-                ).showSnackBar(
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
                   SnackBar(
                     content: Text(
-                      AppText.get(
-                        'incorrect_transfer_pin',
-                      ),
+                      AppText.get('incorrect_transfer_pin'),
                       style: appFont,
                     ),
-                    behavior:
-                        SnackBarBehavior.floating,
+                    behavior: SnackBarBehavior.floating,
                   ),
                 );
 
                 return;
               }
 
-              Navigator.of(
-                dialogContext,
-              ).pop(true);
+              Navigator.of(dialogContext).pop(true);
             }
 
             // ====================================================
@@ -924,61 +816,40 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
             // ====================================================
 
             Widget buildPinCircles() {
-              final int pinLength =
-                  pinController.text.length;
+              final int pinLength = pinController.text.length;
 
               return Row(
-                mainAxisAlignment:
-                    MainAxisAlignment.center,
-                children: List.generate(
-                  6,
-                  (index) {
-                    final bool filled =
-                        index < pinLength;
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(6, (index) {
+                  final bool filled = index < pinLength;
 
-                    return AnimatedContainer(
-                      duration:
-                          const Duration(
-                        milliseconds: 160,
-                      ),
-                      curve: Curves.easeOut,
-                      width: 18,
-                      height: 18,
-                      margin:
-                          const EdgeInsets.symmetric(
-                        horizontal: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    curve: Curves.easeOut,
+                    width: 18,
+                    height: 18,
+                    margin: const EdgeInsets.symmetric(horizontal: 8),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: filled ? primaryColor : Colors.white,
+                      border: Border.all(
                         color: filled
                             ? primaryColor
-                            : Colors.white,
-                        border: Border.all(
-                          color: filled
-                              ? primaryColor
-                              : Colors.grey
-                                  .withValues(
-                                  alpha: 0.45,
-                                ),
-                          width: 1.5,
-                        ),
-                        boxShadow: filled
-                            ? [
-                                BoxShadow(
-                                  color:
-                                      primaryColor
-                                          .withValues(
-                                    alpha: 0.25,
-                                  ),
-                                  blurRadius: 8,
-                                  spreadRadius: 1,
-                                ),
-                              ]
-                            : null,
+                            : Colors.grey.withValues(alpha: 0.45),
+                        width: 1.5,
                       ),
-                    );
-                  },
-                ),
+                      boxShadow: filled
+                          ? [
+                              BoxShadow(
+                                color: primaryColor.withValues(alpha: 0.25),
+                                blurRadius: 8,
+                                spreadRadius: 1,
+                              ),
+                            ]
+                          : null,
+                    ),
+                  );
+                }),
               );
             }
 
@@ -986,19 +857,14 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
             // NUMBER BUTTON
             // ====================================================
 
-            Widget numberButton(
-              String number,
-            ) {
+            Widget numberButton(String number) {
               return SizedBox(
                 width: 72,
                 height: 58,
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
-                    borderRadius:
-                        BorderRadius.circular(
-                      18,
-                    ),
+                    borderRadius: BorderRadius.circular(18),
                     onTap: isVerifying
                         ? null
                         : () {
@@ -1007,11 +873,9 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                     child: Center(
                       child: Text(
                         number,
-                        style:
-                            appFont.copyWith(
+                        style: appFont.copyWith(
                           fontSize: 24,
-                          fontWeight:
-                              FontWeight.w600,
+                          fontWeight: FontWeight.w600,
                           color: textColor,
                         ),
                       ),
@@ -1032,24 +896,14 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
-                    borderRadius:
-                        BorderRadius.circular(
-                      18,
-                    ),
-                    onTap: isVerifying
-                        ? null
-                        : deleteDigit,
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: isVerifying ? null : deleteDigit,
                     child: Center(
                       child: Icon(
-                        Icons
-                            .backspace_outlined,
+                        Icons.backspace_outlined,
                         size: 24,
-                        color: pinController
-                                .text.isEmpty
-                            ? secondaryTextColor
-                                .withValues(
-                                alpha: 0.35,
-                              )
+                        color: pinController.text.isEmpty
+                            ? secondaryTextColor.withValues(alpha: 0.35)
                             : textColor,
                       ),
                     ),
@@ -1059,134 +913,88 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
             }
 
             return Dialog(
-              backgroundColor:
-                  Colors.transparent,
-              insetPadding:
-                  const EdgeInsets.symmetric(
+              backgroundColor: Colors.transparent,
+              insetPadding: const EdgeInsets.symmetric(
                 horizontal: 20,
                 vertical: 24,
               ),
               child: Container(
                 width: double.infinity,
-                padding:
-                    const EdgeInsets.fromLTRB(
-                  24,
-                  28,
-                  24,
-                  24,
-                ),
+                padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
                 decoration: BoxDecoration(
                   color: cardColor,
-                  borderRadius:
-                      BorderRadius.circular(30),
+                  borderRadius: BorderRadius.circular(30),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black
-                          .withValues(
-                        alpha: 0.18,
-                      ),
+                      color: Colors.black.withValues(alpha: 0.18),
                       blurRadius: 30,
-                      offset:
-                          const Offset(0, 12),
+                      offset: const Offset(0, 12),
                     ),
                   ],
                 ),
                 child: Column(
-                  mainAxisSize:
-                      MainAxisSize.min,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     // ==================================================
                     // ICON
                     // ==================================================
-
                     Container(
                       width: 64,
                       height: 64,
-                      decoration:
-                          BoxDecoration(
-                        color: primaryColor
-                            .withValues(
-                          alpha: 0.10,
-                        ),
-                        shape:
-                            BoxShape.circle,
+                      decoration: BoxDecoration(
+                        color: primaryColor.withValues(alpha: 0.10),
+                        shape: BoxShape.circle,
                       ),
                       child: Icon(
-                        Icons
-                            .lock_outline_rounded,
+                        Icons.lock_outline_rounded,
                         size: 32,
-                        color:
-                            primaryColor,
+                        color: primaryColor,
                       ),
                     ),
 
-                    const SizedBox(
-                      height: 18,
-                    ),
+                    const SizedBox(height: 18),
 
                     // ==================================================
                     // TITLE
                     // ==================================================
-
                     Text(
-                      AppText.get(
-                        'enter_transfer_pin',
-                      ),
-                      textAlign:
-                          TextAlign.center,
-                      style:
-                          appFont.copyWith(
+                      AppText.get('enter_transfer_pin'),
+                      textAlign: TextAlign.center,
+                      style: appFont.copyWith(
                         fontSize: 22,
-                        fontWeight:
-                            FontWeight.bold,
-                        color:
-                            textColor,
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
                       ),
                     ),
 
-                    const SizedBox(
-                      height: 7,
-                    ),
+                    const SizedBox(height: 7),
 
                     Text(
-                      AppText.get(
-                        'enter_transfer_pin_description',
-                      ),
-                      textAlign:
-                          TextAlign.center,
-                      style:
-                          appFont.copyWith(
+                      AppText.get('enter_transfer_pin_description'),
+                      textAlign: TextAlign.center,
+                      style: appFont.copyWith(
                         fontSize: 13,
-                        color:
-                            secondaryTextColor,
+                        color: secondaryTextColor,
                         height: 1.4,
                       ),
                     ),
 
-                    const SizedBox(
-                      height: 28,
-                    ),
+                    const SizedBox(height: 28),
 
                     // ==================================================
                     // PIN CIRCLES
                     // ==================================================
-
                     buildPinCircles(),
 
-                    const SizedBox(
-                      height: 28,
-                    ),
+                    const SizedBox(height: 28),
 
                     // ==================================================
                     // NUMBER PAD
                     // ==================================================
-
                     Column(
                       children: [
                         Row(
-                          mainAxisAlignment:
-                              MainAxisAlignment
-                                  .spaceEvenly,
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
                             numberButton('1'),
                             numberButton('2'),
@@ -1194,14 +1002,10 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                           ],
                         ),
 
-                        const SizedBox(
-                          height: 6,
-                        ),
+                        const SizedBox(height: 6),
 
                         Row(
-                          mainAxisAlignment:
-                              MainAxisAlignment
-                                  .spaceEvenly,
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
                             numberButton('4'),
                             numberButton('5'),
@@ -1209,14 +1013,10 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                           ],
                         ),
 
-                        const SizedBox(
-                          height: 6,
-                        ),
+                        const SizedBox(height: 6),
 
                         Row(
-                          mainAxisAlignment:
-                              MainAxisAlignment
-                                  .spaceEvenly,
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
                             numberButton('7'),
                             numberButton('8'),
@@ -1224,19 +1024,12 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                           ],
                         ),
 
-                        const SizedBox(
-                          height: 6,
-                        ),
+                        const SizedBox(height: 6),
 
                         Row(
-                          mainAxisAlignment:
-                              MainAxisAlignment
-                                  .spaceEvenly,
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
-                            const SizedBox(
-                              width: 72,
-                              height: 58,
-                            ),
+                            const SizedBox(width: 72, height: 58),
                             numberButton('0'),
                             deleteButton(),
                           ],
@@ -1244,114 +1037,64 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                       ],
                     ),
 
-                    const SizedBox(
-                      height: 24,
-                    ),
+                    const SizedBox(height: 24),
 
                     // ==================================================
                     // BUTTONS
                     // ==================================================
-
                     Row(
                       children: [
                         Expanded(
-                          child:
-                              OutlinedButton(
-                            onPressed:
-                                isVerifying
-                                    ? null
-                                    : () {
-                                        Navigator.of(
-                                          dialogContext,
-                                        ).pop(
-                                          false,
-                                        );
-                                      },
-                            style:
-                                OutlinedButton.styleFrom(
-                              minimumSize:
-                                  const Size(
-                                0,
-                                52,
-                              ),
-                              shape:
-                                  RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius
-                                        .circular(
-                                  16,
-                                ),
+                          child: OutlinedButton(
+                            onPressed: isVerifying
+                                ? null
+                                : () {
+                                    Navigator.of(dialogContext).pop(false);
+                                  },
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 52),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
                               ),
                             ),
                             child: Text(
-                              AppText.get(
-                                'cancel',
-                              ),
-                              style:
-                                  appFont.copyWith(
-                                fontWeight:
-                                    FontWeight.w600,
+                              AppText.get('cancel'),
+                              style: appFont.copyWith(
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
                         ),
-                        const SizedBox(
-                          width: 12,
-                        ),
+                        const SizedBox(width: 12),
                         Expanded(
-                          child:
-                              ElevatedButton(
+                          child: ElevatedButton(
                             onPressed:
-                                isVerifying ||
-                                        pinController
-                                                .text
-                                                .length !=
-                                            6
-                                    ? null
-                                    : verifyPin,
-                            style:
-                                ElevatedButton.styleFrom(
-                              minimumSize:
-                                  const Size(
-                                0,
-                                52,
-                              ),
-                              backgroundColor:
-                                  primaryColor,
-                              foregroundColor:
-                                  Colors.white,
-                              shape:
-                                  RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius
-                                        .circular(
-                                  16,
-                                ),
+                                isVerifying || pinController.text.length != 6
+                                ? null
+                                : verifyPin,
+                            style: ElevatedButton.styleFrom(
+                              minimumSize: const Size(0, 52),
+                              backgroundColor: primaryColor,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
                               ),
                             ),
-                            child:
-                                isVerifying
-                                    ? const SizedBox(
-                                        width: 22,
-                                        height: 22,
-                                        child:
-                                            CircularProgressIndicator(
-                                          strokeWidth:
-                                              2.5,
-                                          color:
-                                              Colors.white,
-                                        ),
-                                      )
-                                    : Text(
-                                        AppText.get(
-                                          'verify_pin',
-                                        ),
-                                        style:
-                                            appFont.copyWith(
-                                          fontWeight:
-                                              FontWeight.bold,
-                                        ),
-                                      ),
+                            child: isVerifying
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.5,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    AppText.get('verify_pin'),
+                                    style: appFont.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                           ),
                         ),
                       ],
@@ -1382,181 +1125,109 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     return showDialog<bool>(
       context: context,
       builder: (dialogContext) {
-        final theme =
-            Theme.of(dialogContext);
+        final theme = Theme.of(dialogContext);
 
         return AlertDialog(
           shape: RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(24),
           ),
           title: Row(
             children: [
               Container(
-                padding:
-                    const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: theme
-                      .colorScheme.primary
-                      .withValues(
-                    alpha: 0.12,
-                  ),
-                  borderRadius:
-                      BorderRadius.circular(14),
+                  color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(
                   Icons.send_rounded,
-                  color:
-                      theme.colorScheme.primary,
+                  color: theme.colorScheme.primary,
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  AppText.get(
-                    'confirm_transfer',
-                  ),
-                  style: appFont.copyWith(
-                    fontWeight:
-                        FontWeight.bold,
-                  ),
+                  AppText.get('confirm_transfer'),
+                  style: appFont.copyWith(fontWeight: FontWeight.bold),
                 ),
               ),
             ],
           ),
-          content:
-              SingleChildScrollView(
+          content: SingleChildScrollView(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _dialogInfoCard(
                   context: dialogContext,
                   icon: Icons.person,
-                  title:
-                      AppText.get(
-                    'recipient',
-                  ),
-                  value:
-                      recipientName ??
-                          AppText.get(
-                            'unknown',
-                          ),
+                  title: AppText.get('recipient'),
+                  value: recipientName ?? AppText.get('unknown'),
                   subtitle:
                       '${AppText.get('account')}: '
                       '${recipientAccountNumber ?? ''}',
                 ),
-                const SizedBox(
-                  height: 12,
-                ),
+                const SizedBox(height: 12),
                 Container(
                   width: double.infinity,
-                  padding:
-                      const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: theme
-                        .colorScheme.primary
-                        .withValues(
-                      alpha: 0.08,
-                    ),
-                    borderRadius:
-                        BorderRadius.circular(
-                      18,
-                    ),
+                    color: theme.colorScheme.primary.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(18),
                   ),
                   child: Column(
-                    crossAxisAlignment:
-                        CrossAxisAlignment
-                            .start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        AppText.get(
-                          'amount',
-                        ),
-                        style:
-                            appFont.copyWith(
-                          color: theme
-                              .colorScheme
-                              .onSurfaceVariant,
+                        AppText.get('amount'),
+                        style: appFont.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
                           fontSize: 13,
                         ),
                       ),
-                      const SizedBox(
-                        height: 6,
-                      ),
+                      const SizedBox(height: 6),
                       Text(
                         '\$${amount.toStringAsFixed(2)}',
-                        style:
-                            appFont.copyWith(
-                          color: theme
-                              .colorScheme
-                              .primary,
+                        style: appFont.copyWith(
+                          color: theme.colorScheme.primary,
                           fontSize: 28,
-                          fontWeight:
-                              FontWeight.bold,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(
-                  height: 16,
-                ),
+                const SizedBox(height: 16),
                 _balanceRow(
                   dialogContext,
-                  AppText.get(
-                    'current_balance',
-                  ),
+                  AppText.get('current_balance'),
                   currentBalance,
                 ),
-                const SizedBox(
-                  height: 10,
-                ),
+                const SizedBox(height: 10),
                 _balanceRow(
                   dialogContext,
-                  AppText.get(
-                    'remaining_balance',
-                  ),
+                  AppText.get('remaining_balance'),
                   remainingBalance,
                   bold: true,
                 ),
               ],
             ),
           ),
-          actionsPadding:
-              const EdgeInsets.fromLTRB(
-            20,
-            0,
-            20,
-            18,
-          ),
+          actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
           actions: [
             TextButton(
               onPressed: () {
-                Navigator.of(
-                  dialogContext,
-                ).pop(false);
+                Navigator.of(dialogContext).pop(false);
               },
-              child: Text(
-                AppText.get('cancel'),
-                style: appFont,
-              ),
+              child: Text(AppText.get('cancel'), style: appFont),
             ),
             ElevatedButton.icon(
               onPressed: () {
-                Navigator.of(
-                  dialogContext,
-                ).pop(true);
+                Navigator.of(dialogContext).pop(true);
               },
-              icon: const Icon(
-                Icons.check_rounded,
-              ),
+              icon: const Icon(Icons.check_rounded),
               label: Text(
                 AppText.get('confirm'),
-                style: appFont.copyWith(
-                  fontWeight:
-                      FontWeight.bold,
-                ),
+                style: appFont.copyWith(fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -1576,87 +1247,52 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     required String value,
     String? subtitle,
   }) {
-    final theme =
-        Theme.of(context);
+    final theme = Theme.of(context);
 
     return Container(
       width: double.infinity,
-      padding:
-          const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: theme
-            .colorScheme
-            .surfaceContainerHighest
-            .withValues(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(
           alpha: 0.35,
         ),
-        borderRadius:
-            BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding:
-                const EdgeInsets.all(9),
+            padding: const EdgeInsets.all(9),
             decoration: BoxDecoration(
-              color: theme
-                  .colorScheme.secondary
-                  .withValues(
-                alpha: 0.12,
-              ),
-              borderRadius:
-                  BorderRadius.circular(12),
+              color: theme.colorScheme.secondary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(
-              icon,
-              size: 20,
-              color: theme
-                  .colorScheme.secondary,
-            ),
+            child: Icon(icon, size: 20, color: theme.colorScheme.secondary),
           ),
-          const SizedBox(
-            width: 12,
-          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
-                  style:
-                      appFont.copyWith(
+                  style: appFont.copyWith(
                     fontSize: 12,
-                    color: theme
-                        .colorScheme
-                        .onSurfaceVariant,
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(
-                  height: 4,
-                ),
+                const SizedBox(height: 4),
                 Text(
                   value,
-                  style:
-                      appFont.copyWith(
-                    fontWeight:
-                        FontWeight.bold,
-                  ),
+                  style: appFont.copyWith(fontWeight: FontWeight.bold),
                 ),
                 if (subtitle != null) ...[
-                  const SizedBox(
-                    height: 3,
-                  ),
+                  const SizedBox(height: 3),
                   Text(
                     subtitle,
-                    style:
-                        appFont.copyWith(
+                    style: appFont.copyWith(
                       fontSize: 12,
-                      color: theme
-                          .colorScheme
-                          .onSurfaceVariant,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -1678,127 +1314,99 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     double amount, {
     bool bold = false,
   }) {
-    final theme =
-        Theme.of(context);
+    final theme = Theme.of(context);
 
     return Row(
-      mainAxisAlignment:
-          MainAxisAlignment.spaceBetween,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(
           title,
-          style:
-              appFont.copyWith(
-            color: theme
-                .colorScheme
-                .onSurfaceVariant,
-            fontWeight: bold
-                ? FontWeight.bold
-                : FontWeight.normal,
+          style: appFont.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            fontWeight: bold ? FontWeight.bold : FontWeight.normal,
           ),
         ),
         Text(
           '\$${amount.toStringAsFixed(2)}',
-          style:
-              appFont.copyWith(
-            fontWeight:
-                FontWeight.bold,
+          style: appFont.copyWith(
+            fontWeight: FontWeight.bold,
             color: bold
-                ? theme
-                    .colorScheme
-                    .primary
-                : theme
-                    .colorScheme
-                    .onSurface,
+                ? theme.colorScheme.primary
+                : theme.colorScheme.onSurface,
           ),
         ),
       ],
     );
   }
 
-    // ============================================================
-    // SEND ONESIGNAL TRANSFER NOTIFICATION
-    // ============================================================
+  // ============================================================
+  // SEND ONESIGNAL TRANSFER NOTIFICATION
+  // ============================================================
 
-    Future<void> _sendOneSignalTransferNotification({
-      required String receiverId,
-      required String senderName,
-      required double amount,
-    }) async {
-      try {
-        final User? user =
-            FirebaseAuth.instance.currentUser;
+  Future<void> _sendOneSignalTransferNotification({
+    required String receiverId,
+    required String senderName,
+    required double amount,
+  }) async {
+    try {
+      final User? user = FirebaseAuth.instance.currentUser;
 
-        if (user == null) {
-          debugPrint(
-            'OneSignal notification skipped: user not logged in.',
-          );
-          return;
-        }
-
-          final String? idToken =
-              await user.getIdToken();
-            
-
-        if (idToken == null || idToken.isEmpty) {
-          debugPrint(
-            'OneSignal notification skipped: Firebase ID token missing.',
-          );
-          return;
-        }
-
-        final response = await http.post(
-          Uri.parse(
-            'https://ewallet-onesignal-backend.onrender.com/send-transfer-notification',
-          ),
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer $idToken',
-          },
-          body: jsonEncode({
-            'receiverId': receiverId,
-            'amount': amount,
-            'senderName': senderName,
-          }),
-        );
-
-        debugPrint(
-          'OneSignal backend response: '
-          '${response.statusCode} ${response.body}',
-        );
-      } catch (e) {
-        debugPrint(
-          'OneSignal transfer notification error: $e',
-        );
+      if (user == null) {
+        debugPrint('OneSignal notification skipped: user not logged in.');
+        return;
       }
+
+      final String? idToken = await user.getIdToken();
+
+      if (idToken == null || idToken.isEmpty) {
+        debugPrint(
+          'OneSignal notification skipped: Firebase ID token missing.',
+        );
+        return;
+      }
+
+      final response = await http.post(
+        Uri.parse(
+          'https://ewallet-onesignal-backend.onrender.com/send-transfer-notification',
+        ),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $idToken',
+        },
+        body: jsonEncode({
+          'receiverId': receiverId,
+          'amount': amount,
+          'senderName': senderName,
+        }),
+      );
+
+      debugPrint(
+        'OneSignal backend response: '
+        '${response.statusCode} ${response.body}',
+      );
+    } catch (e) {
+      debugPrint('OneSignal transfer notification error: $e');
     }
+  }
 
   // ============================================================
   // COMPLETE TRANSFER
   // ============================================================
 
-  Future<bool> _completeTransfer(
-    double amount,
-  ) async {
-    final String senderId =
-        UserService.currentUserId;
+  Future<bool> _completeTransfer(double amount) async {
+    final String senderId = UserService.currentUserId;
 
-    final String receiverId =
-        recipientId!;
+    final String receiverId = recipientId!;
 
-    final String senderName =
-        UserService.currentUserName;
+    final String senderName = UserService.currentUserName;
 
-    final String receiverName =
-        recipientName ??
-            AppText.get('unknown');
+    final String receiverName = recipientName ?? AppText.get('unknown');
 
     // ----------------------------------------------------------
     // WALLET TRANSFER
     // ----------------------------------------------------------
 
-    final bool success =
-        await WalletService.sendMoney(
+    final bool success = await WalletService.sendMoney(
       senderId,
       receiverId,
       amount,
@@ -1812,8 +1420,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     // SENDER TRANSACTION
     // ----------------------------------------------------------
 
-    await TransactionService
-        .addTransaction(
+    await TransactionService.addTransaction(
       userId: senderId,
       title: 'Sent to $receiverName',
       amount: -amount,
@@ -1826,8 +1433,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     // RECEIVER TRANSACTION
     // ----------------------------------------------------------
 
-    await TransactionService
-        .addTransaction(
+    await TransactionService.addTransaction(
       userId: receiverId,
       title: 'Received from $senderName',
       amount: amount,
@@ -1840,12 +1446,9 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     // SENDER NOTIFICATION
     // ----------------------------------------------------------
 
-    debugPrint(
-      'ADDING SENDER NOTIFICATION',
-    );
+    debugPrint('ADDING SENDER NOTIFICATION');
 
-    await NotificationService
-        .addNotification(
+    await NotificationService.addNotification(
       userId: senderId,
       type: 'sent',
       amount: amount,
@@ -1856,12 +1459,9 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     // RECEIVER NOTIFICATION
     // ----------------------------------------------------------
 
-    debugPrint(
-      'ADDING RECEIVER NOTIFICATION',
-    );
+    debugPrint('ADDING RECEIVER NOTIFICATION');
 
-    await NotificationService
-        .addNotification(
+    await NotificationService.addNotification(
       userId: receiverId,
       type: 'received',
       amount: amount,
@@ -1881,20 +1481,10 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
     if (mounted) {
       AppNotification.show(
         context: context,
-        title: AppText.get(
-          'money_sent',
-        ),
-        message: AppText.get(
-          'money_sent_message',
-        )
-            .replaceAll(
-              '{amount}',
-              '\$${amount.toStringAsFixed(2)}',
-            )
-            .replaceAll(
-              '{name}',
-              receiverName,
-            ),
+        title: AppText.get('money_sent'),
+        message: AppText.get('money_sent_message')
+            .replaceAll('{amount}', '\$${amount.toStringAsFixed(2)}')
+            .replaceAll('{name}', receiverName),
         icon: Icons.send_rounded,
       );
     }
@@ -1932,44 +1522,22 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
       prefixIcon: Icon(icon),
       filled: true,
       fillColor: cardColor,
-      contentPadding:
-          const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 16,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
-        borderRadius:
-            BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(18),
         borderSide: BorderSide(
-          color: Theme.of(context)
-              .colorScheme
-              .outline
-              .withValues(
-            alpha: 0.3,
-          ),
+          color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.3),
         ),
       ),
-      enabledBorder:
-          OutlineInputBorder(
-        borderRadius:
-            BorderRadius.circular(18),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
         borderSide: BorderSide(
-          color: Theme.of(context)
-              .colorScheme
-              .outline
-              .withValues(
-            alpha: 0.25,
-          ),
+          color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.25),
         ),
       ),
-      focusedBorder:
-          OutlineInputBorder(
-        borderRadius:
-            BorderRadius.circular(18),
-        borderSide: BorderSide(
-          color: primaryColor,
-          width: 2,
-        ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide(color: primaryColor, width: 2),
       ),
     );
   }
@@ -1981,176 +1549,94 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String>(
-      valueListenable:
-          LanguageService.languageNotifier,
-      builder: (
-        context,
-        language,
-        child,
-      ) {
-        final double balance =
-            _balance;
+      valueListenable: LanguageService.languageNotifier,
+      builder: (context, language, child) {
+        final double balance = _balance;
 
         final double todaySent = _todaySentAmount;
 
         const double dailyLimit = _dailyTransferLimit;
 
-        final double remainingLimit =
-            (dailyLimit - todaySent)
-                .clamp(0.0, dailyLimit)
-                .toDouble();
+        final double remainingLimit = (dailyLimit - todaySent)
+            .clamp(0.0, dailyLimit)
+            .toDouble();
 
-        final double progress =
-            (todaySent / dailyLimit)
-                .clamp(0.0, 1.0)
-                .toDouble();
+        final double progress = (todaySent / dailyLimit)
+            .clamp(0.0, 1.0)
+            .toDouble();
 
         return Scaffold(
-          backgroundColor:
-              backgroundColor,
+          backgroundColor: backgroundColor,
           appBar: AppBar(
             title: Text(
-              AppText.get(
-                'send_money',
-              ),
-              style: appFont.copyWith(
-                fontWeight:
-                    FontWeight.bold,
-              ),
+              AppText.get('send_money'),
+              style: appFont.copyWith(fontWeight: FontWeight.bold),
             ),
             centerTitle: true,
-            backgroundColor:
-                Colors.transparent,
+            backgroundColor: Colors.transparent,
             elevation: 0,
           ),
           body: SafeArea(
-            child:
-                SingleChildScrollView(
-              padding:
-                  const EdgeInsets.fromLTRB(
-                20,
-                8,
-                20,
-                30,
-              ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 30),
               child: Column(
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // ==================================================
                   // HEADER CARD
                   // ==================================================
-
                   Container(
-                    width:
-                        double.infinity,
-                    padding:
-                        const EdgeInsets.all(
-                      22,
-                    ),
-                    decoration:
-                        BoxDecoration(
-                      gradient:
-                          LinearGradient(
-                        colors: [
-                          primaryColor,
-                          secondaryColor,
-                        ],
-                        begin:
-                            Alignment.topLeft,
-                        end: Alignment
-                            .bottomRight,
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [primaryColor, secondaryColor],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
-                      borderRadius:
-                          BorderRadius.circular(
-                        26,
-                      ),
+                      borderRadius: BorderRadius.circular(26),
                       boxShadow: [
                         BoxShadow(
-                          color:
-                              primaryColor
-                                  .withValues(
-                            alpha: 0.22,
-                          ),
+                          color: primaryColor.withValues(alpha: 0.22),
                           blurRadius: 20,
-                          offset:
-                              const Offset(
-                            0,
-                            10,
-                          ),
+                          offset: const Offset(0, 10),
                         ),
                       ],
                     ),
                     child: Row(
                       children: [
                         Container(
-                          padding:
-                              const EdgeInsets
-                                  .all(
-                            15,
-                          ),
-                          decoration:
-                              BoxDecoration(
-                            color: Colors
-                                .white
-                                .withValues(
-                              alpha: 0.18,
-                            ),
-                            borderRadius:
-                                BorderRadius
-                                    .circular(
-                              18,
-                            ),
+                          padding: const EdgeInsets.all(15),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(18),
                           ),
                           child: const Icon(
-                            Icons
-                                .send_rounded,
-                            color:
-                                Colors.white,
+                            Icons.send_rounded,
+                            color: Colors.white,
                             size: 32,
                           ),
                         ),
-                        const SizedBox(
-                          width: 16,
-                        ),
+                        const SizedBox(width: 16),
                         Expanded(
                           child: Column(
-                            crossAxisAlignment:
-                                CrossAxisAlignment
-                                    .start,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                AppText.get(
-                                  'send_money',
-                                ),
-                                style: appFont
-                                    .copyWith(
-                                  color: Colors
-                                      .white,
+                                AppText.get('send_money'),
+                                style: appFont.copyWith(
+                                  color: Colors.white,
                                   fontSize: 22,
-                                  fontWeight:
-                                      FontWeight
-                                          .bold,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
-                              const SizedBox(
-                                height: 5,
-                              ),
+                              const SizedBox(height: 5),
                               Text(
-                                AppText.get(
-                                  'select_recipient_first',
-                                ),
+                                AppText.get('select_recipient_first'),
                                 maxLines: 2,
-                                overflow:
-                                    TextOverflow
-                                        .ellipsis,
-                                style: appFont
-                                    .copyWith(
-                                  color: Colors
-                                      .white
-                                      .withValues(
-                                    alpha: 0.85,
-                                  ),
+                                overflow: TextOverflow.ellipsis,
+                                style: appFont.copyWith(
+                                  color: Colors.white.withValues(alpha: 0.85),
                                   fontSize: 13,
                                 ),
                               ),
@@ -2161,109 +1647,62 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                     ),
                   ),
 
-                  const SizedBox(
-                    height: 22,
-                  ),
+                  const SizedBox(height: 22),
 
                   // ==================================================
                   // BALANCE CARD
                   // ==================================================
-
                   Container(
-                    padding:
-                        const EdgeInsets.all(
-                      18,
-                    ),
-                    decoration:
-                        BoxDecoration(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
                       color: cardColor,
-                      borderRadius:
-                          BorderRadius.circular(
-                        20,
-                      ),
+                      borderRadius: BorderRadius.circular(20),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black
-                              .withValues(
-                            alpha: Theme.of(
-                                      context,
-                                    ).brightness ==
-                                    Brightness
-                                        .dark
+                          color: Colors.black.withValues(
+                            alpha:
+                                Theme.of(context).brightness == Brightness.dark
                                 ? 0.08
                                 : 0.05,
                           ),
                           blurRadius: 14,
-                          offset:
-                              const Offset(
-                            0,
-                            5,
-                          ),
+                          offset: const Offset(0, 5),
                         ),
                       ],
                     ),
                     child: Row(
                       children: [
                         Container(
-                          padding:
-                              const EdgeInsets
-                                  .all(
-                            12,
-                          ),
-                          decoration:
-                              BoxDecoration(
-                            color: Colors
-                                .green
-                                .withValues(
-                              alpha: 0.12,
-                            ),
-                            borderRadius:
-                                BorderRadius
-                                    .circular(
-                              15,
-                            ),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.green.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(15),
                           ),
                           child: const Icon(
-                            Icons
-                                .account_balance_wallet_rounded,
-                            color:
-                                Colors.green,
+                            Icons.account_balance_wallet_rounded,
+                            color: Colors.green,
                             size: 26,
                           ),
                         ),
-                        const SizedBox(
-                          width: 14,
-                        ),
+                        const SizedBox(width: 14),
                         Expanded(
                           child: Column(
-                            crossAxisAlignment:
-                                CrossAxisAlignment
-                                    .start,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                AppText.get(
-                                  'current_balance',
-                                ),
-                                style: appFont
-                                    .copyWith(
-                                  color:
-                                      secondaryTextColor,
+                                AppText.get('current_balance'),
+                                style: appFont.copyWith(
+                                  color: secondaryTextColor,
                                   fontSize: 13,
                                 ),
                               ),
-                              const SizedBox(
-                                height: 3,
-                              ),
+                              const SizedBox(height: 3),
                               Text(
                                 '\$${balance.toStringAsFixed(2)}',
-                                style: appFont
-                                    .copyWith(
-                                  color:
-                                      textColor,
+                                style: appFont.copyWith(
+                                  color: textColor,
                                   fontSize: 22,
-                                  fontWeight:
-                                      FontWeight
-                                          .bold,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
                             ],
@@ -2273,109 +1712,58 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                     ),
                   ),
 
-                  const SizedBox(
-                    height: 18,
-                  ),
+                  const SizedBox(height: 18),
 
                   // ==================================================
                   // RECIPIENT SECTION
                   // ==================================================
-
                   Text(
-                    AppText.get(
-                      'recipient',
-                    ),
-                    style:
-                        appFont.copyWith(
+                    AppText.get('recipient'),
+                    style: appFont.copyWith(
                       color: textColor,
                       fontSize: 18,
-                      fontWeight:
-                          FontWeight.bold,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
 
-                  const SizedBox(
-                    height: 10,
-                  ),
+                  const SizedBox(height: 10),
 
                   Container(
-                    width:
-                        double.infinity,
-                    padding:
-                        const EdgeInsets.all(
-                      18,
-                    ),
-                    decoration:
-                        BoxDecoration(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
                       color: cardColor,
-                      borderRadius:
-                          BorderRadius.circular(
-                        20,
-                      ),
+                      borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: recipientId ==
-                                null
+                        color: recipientId == null
                             ? Theme.of(
                                 context,
-                              )
-                                .colorScheme
-                                .outline
-                                .withValues(
-                                  alpha: 0.2,
-                                )
-                            : primaryColor
-                                .withValues(
-                                alpha: 0.4,
-                              ),
+                              ).colorScheme.outline.withValues(alpha: 0.2)
+                            : primaryColor.withValues(alpha: 0.4),
                       ),
                     ),
-                    child: recipientId ==
-                            null
+                    child: recipientId == null
                         ? Column(
                             children: [
                               Container(
-                                padding:
-                                    const EdgeInsets
-                                        .all(
-                                  15,
-                                ),
-                                decoration:
-                                    BoxDecoration(
-                                  color:
-                                      primaryColor
-                                          .withValues(
-                                    alpha:
-                                        0.10,
-                                  ),
-                                  shape:
-                                      BoxShape
-                                          .circle,
+                                padding: const EdgeInsets.all(15),
+                                decoration: BoxDecoration(
+                                  color: primaryColor.withValues(alpha: 0.10),
+                                  shape: BoxShape.circle,
                                 ),
                                 child: Icon(
-                                  Icons
-                                      .person_outline_rounded,
-                                  color:
-                                      primaryColor,
+                                  Icons.person_outline_rounded,
+                                  color: primaryColor,
                                   size: 30,
                                 ),
                               ),
-                              const SizedBox(
-                                height: 12,
-                              ),
+                              const SizedBox(height: 12),
                               Text(
-                                AppText.get(
-                                  'no_recipient_selected',
-                                ),
-                                textAlign:
-                                    TextAlign
-                                        .center,
-                                style: appFont
-                                    .copyWith(
-                                  color:
-                                      secondaryTextColor,
-                                  fontWeight:
-                                      FontWeight
-                                          .w500,
+                                AppText.get('no_recipient_selected'),
+                                textAlign: TextAlign.center,
+                                style: appFont.copyWith(
+                                  color: secondaryTextColor,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ],
@@ -2385,254 +1773,153 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                               Container(
                                 width: 52,
                                 height: 52,
-                                decoration:
-                                    BoxDecoration(
-                                  gradient:
-                                      LinearGradient(
-                                    colors: [
-                                      primaryColor,
-                                      secondaryColor,
-                                    ],
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [primaryColor, secondaryColor],
                                   ),
-                                  shape:
-                                      BoxShape
-                                          .circle,
+                                  shape: BoxShape.circle,
                                 ),
-                                child:
-                                    const Icon(
-                                  Icons
-                                      .person_rounded,
-                                  color:
-                                      Colors.white,
+                                child: const Icon(
+                                  Icons.person_rounded,
+                                  color: Colors.white,
                                 ),
                               ),
-                              const SizedBox(
-                                width: 14,
-                              ),
+                              const SizedBox(width: 14),
                               Expanded(
-                                child:
-                                    Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment
-                                          .start,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      recipientName ??
-                                          AppText.get(
-                                            'unknown',
-                                          ),
-                                      maxLines:
-                                          1,
-                                      overflow:
-                                          TextOverflow
-                                              .ellipsis,
-                                      style: appFont
-                                          .copyWith(
-                                        color:
-                                            textColor,
-                                        fontSize:
-                                            17,
-                                        fontWeight:
-                                            FontWeight
-                                                .bold,
+                                      recipientName ?? AppText.get('unknown'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: appFont.copyWith(
+                                        color: textColor,
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                    const SizedBox(
-                                      height: 5,
-                                    ),
+                                    const SizedBox(height: 5),
                                     Text(
                                       '${AppText.get('account')}: '
                                       '${recipientAccountNumber ?? ''}',
-                                      style: appFont
-                                          .copyWith(
-                                        color:
-                                            secondaryTextColor,
-                                        fontSize:
-                                            12,
+                                      style: appFont.copyWith(
+                                        color: secondaryTextColor,
+                                        fontSize: 12,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
                               IconButton(
-                                onPressed:
-                                    _isProcessing
-                                        ? null
-                                        : _clearRecipient,
-                                icon:
-                                    const Icon(
-                                  Icons
-                                      .close_rounded,
-                                ),
+                                onPressed: _isProcessing
+                                    ? null
+                                    : _clearRecipient,
+                                icon: const Icon(Icons.close_rounded),
                               ),
                             ],
                           ),
                   ),
 
-                  const SizedBox(
-                    height: 12,
-                  ),
+                  const SizedBox(height: 12),
 
                   // ==================================================
                   // ACCOUNT NUMBER
                   // ==================================================
-
                   TextField(
-                    controller:
-                        accountNumberController,
-                    enabled:
-                        !_isProcessing,
-                    keyboardType:
-                        TextInputType.number,
-                    style:
-                        appFont.copyWith(
-                      color: textColor,
-                    ),
-                    onChanged:
-                        _onAccountNumberChanged,
+                    controller: accountNumberController,
+                    enabled: !_isProcessing,
+                    keyboardType: TextInputType.number,
+                    style: appFont.copyWith(color: textColor),
+                    onChanged: _onAccountNumberChanged,
                     decoration:
                         _inputDecoration(
-                      label: AppText.get(
-                        'account_number',
-                      ),
-                      hint: AppText.get(
-                        'enter_account_number',
-                      ),
-                      icon: Icons
-                          .account_circle_rounded,
-                    ).copyWith(
-                      suffixIcon:
-                          _isFindingAccount
+                          label: AppText.get('account_number'),
+                          hint: AppText.get('enter_account_number'),
+                          icon: Icons.account_circle_rounded,
+                        ).copyWith(
+                          suffixIcon: _isFindingAccount
                               ? const Padding(
-                                  padding:
-                                      EdgeInsets
-                                          .all(
-                                    14,
-                                  ),
-                                  child:
-                                      SizedBox(
+                                  padding: EdgeInsets.all(14),
+                                  child: SizedBox(
                                     width: 20,
                                     height: 20,
-                                    child:
-                                        CircularProgressIndicator(
-                                      strokeWidth:
-                                          2,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
                                     ),
                                   ),
                                 )
                               : null,
-                    ),
+                        ),
                   ),
 
-                  const SizedBox(
-                    height: 24,
-                  ),
+                  const SizedBox(height: 24),
 
                   // ==================================================
                   // AMOUNT SECTION
                   // ==================================================
-
                   Text(
-                    AppText.get(
-                      'amount',
-                    ),
-                    style:
-                        appFont.copyWith(
+                    AppText.get('amount'),
+                    style: appFont.copyWith(
                       color: textColor,
                       fontSize: 18,
-                      fontWeight:
-                          FontWeight.bold,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
 
-                  const SizedBox(
-                    height: 10,
-                  ),
+                  const SizedBox(height: 10),
 
                   Container(
-                    padding:
-                        const EdgeInsets.all(
-                      18,
-                    ),
-                    decoration:
-                        BoxDecoration(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
                       color: cardColor,
-                      borderRadius:
-                          BorderRadius.circular(
-                        20,
-                      ),
+                      borderRadius: BorderRadius.circular(20),
                     ),
                     child: TextField(
-                      controller:
-                          amountController,
-                      enabled:
-                          !_isProcessing,
-                      keyboardType:
-                          const TextInputType
-                              .numberWithOptions(
+                      controller: amountController,
+                      enabled: !_isProcessing,
+                      keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
-                      style:
-                          appFont.copyWith(
+                      style: appFont.copyWith(
                         color: textColor,
                         fontSize: 26,
-                        fontWeight:
-                            FontWeight.bold,
+                        fontWeight: FontWeight.bold,
                       ),
-                      decoration:
-                          InputDecoration(
+                      decoration: InputDecoration(
                         prefixText: '\$ ',
-                        prefixStyle:
-                            appFont.copyWith(
-                          color:
-                              primaryColor,
+                        prefixStyle: appFont.copyWith(
+                          color: primaryColor,
                           fontSize: 26,
-                          fontWeight:
-                              FontWeight.bold,
+                          fontWeight: FontWeight.bold,
                         ),
-                        hintText:
-                            AppText.get(
-                          'enter_amount',
-                        ),
-                        hintStyle:
-                            appFont.copyWith(
-                          color:
-                              secondaryTextColor,
+                        hintText: AppText.get('enter_amount'),
+                        hintStyle: appFont.copyWith(
+                          color: secondaryTextColor,
                           fontSize: 17,
-                          fontWeight:
-                              FontWeight
-                                  .normal,
+                          fontWeight: FontWeight.normal,
                         ),
-                        border:
-                            InputBorder.none,
+                        border: InputBorder.none,
                       ),
                     ),
                   ),
 
-                  const SizedBox(
-                    height: 10,
-                  ),
+                  const SizedBox(height: 10),
 
                   Row(
                     children: [
                       Icon(
-                        Icons
-                            .info_outline_rounded,
+                        Icons.info_outline_rounded,
                         size: 16,
-                        color:
-                            secondaryTextColor,
+                        color: secondaryTextColor,
                       ),
-                      const SizedBox(
-                        width: 6,
-                      ),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           '${AppText.get('minimum')} \$1.00 • '
                           '${AppText.get('maximum')} \$50,000.00',
-                          style: appFont
-                              .copyWith(
-                            color:
-                                secondaryTextColor,
+                          style: appFont.copyWith(
+                            color: secondaryTextColor,
                             fontSize: 12,
                           ),
                         ),
@@ -2640,32 +1927,18 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                     ],
                   ),
 
-                  const SizedBox(
-                    height: 22,
-                  ),
+                  const SizedBox(height: 22),
 
                   // ==================================================
                   // DAILY LIMIT CARD
                   // ==================================================
-
                   Container(
-                    padding:
-                        const EdgeInsets.all(
-                      18,
-                    ),
-                    decoration:
-                        BoxDecoration(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
                       color: cardColor,
-                      borderRadius:
-                          BorderRadius.circular(
-                        20,
-                      ),
+                      borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color:
-                            primaryColor
-                                .withValues(
-                          alpha: 0.15,
-                        ),
+                        color: primaryColor.withValues(alpha: 0.15),
                       ),
                     ),
                     child: Column(
@@ -2673,66 +1946,35 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                         Row(
                           children: [
                             Container(
-                              padding:
-                                  const EdgeInsets
-                                      .all(
-                                10,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: Colors.orange.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(13),
                               ),
-                              decoration:
-                                  BoxDecoration(
-                                color: Colors
-                                    .orange
-                                    .withValues(
-                                  alpha: 0.12,
-                                ),
-                                borderRadius:
-                                    BorderRadius
-                                        .circular(
-                                  13,
-                                ),
-                              ),
-                              child:
-                                  const Icon(
-                                Icons
-                                    .speed_rounded,
-                                color:
-                                    Colors.orange,
+                              child: const Icon(
+                                Icons.speed_rounded,
+                                color: Colors.orange,
                               ),
                             ),
-                            const SizedBox(
-                              width: 12,
-                            ),
+                            const SizedBox(width: 12),
                             Expanded(
                               child: Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment
-                                        .start,
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    AppText.get(
-                                      'daily_limit',
-                                    ),
-                                    style: appFont
-                                        .copyWith(
-                                      color:
-                                          textColor,
-                                      fontWeight:
-                                          FontWeight
-                                              .bold,
+                                    AppText.get('daily_limit'),
+                                    style: appFont.copyWith(
+                                      color: textColor,
+                                      fontWeight: FontWeight.bold,
                                     ),
                                   ),
-                                  const SizedBox(
-                                    height: 3,
-                                  ),
+                                  const SizedBox(height: 3),
                                   Text(
                                     '\$${remainingLimit.toStringAsFixed(2)} '
                                     '${AppText.get('remaining')}',
-                                    style: appFont
-                                        .copyWith(
-                                      color:
-                                          secondaryTextColor,
-                                      fontSize:
-                                          12,
+                                    style: appFont.copyWith(
+                                      color: secondaryTextColor,
+                                      fontSize: 12,
                                     ),
                                   ),
                                 ],
@@ -2740,43 +1982,23 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                             ),
                             Text(
                               '\$${todaySent.toStringAsFixed(2)} / \$50,000',
-                              style: appFont
-                                  .copyWith(
-                                color:
-                                    primaryColor,
-                                fontWeight:
-                                    FontWeight
-                                        .bold,
+                              style: appFont.copyWith(
+                                color: primaryColor,
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(
-                          height: 14,
-                        ),
+                        const SizedBox(height: 14),
                         ClipRRect(
-                          borderRadius:
-                              BorderRadius
-                                  .circular(
-                            10,
-                          ),
-                          child:
-                              LinearProgressIndicator(
-                            value:
-                                progress,
+                          borderRadius: BorderRadius.circular(10),
+                          child: LinearProgressIndicator(
+                            value: progress,
                             minHeight: 8,
-                            backgroundColor:
-                                Theme.of(
+                            backgroundColor: Theme.of(
                               context,
-                            )
-                                    .colorScheme
-                                    .outline
-                                    .withValues(
-                                  alpha: 0.12,
-                                ),
-                            valueColor:
-                                AlwaysStoppedAnimation<
-                                    Color>(
+                            ).colorScheme.outline.withValues(alpha: 0.12),
+                            valueColor: AlwaysStoppedAnimation<Color>(
                               primaryColor,
                             ),
                           ),
@@ -2785,84 +2007,50 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
                     ),
                   ),
 
-                  const SizedBox(
-                    height: 24,
-                  ),
+                  const SizedBox(height: 24),
 
                   // ==================================================
                   // SEND BUTTON
                   // ==================================================
-
                   SizedBox(
-                    width:
-                        double.infinity,
+                    width: double.infinity,
                     height: 58,
-                    child:
-                        ElevatedButton(
-                      onPressed:
-                          _isProcessing
-                              ? null
-                              : sendMoney,
-                      style:
-                          ElevatedButton
-                              .styleFrom(
+                    child: ElevatedButton(
+                      onPressed: _isProcessing ? null : sendMoney,
+                      style: ElevatedButton.styleFrom(
                         elevation: 0,
-                        shape:
-                            RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius
-                                  .circular(
-                            18,
-                          ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
                         ),
-                        backgroundColor:
-                            primaryColor,
+                        backgroundColor: primaryColor,
                       ),
-                      child:
-                          _isProcessing
-                              ? const SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child:
-                                      CircularProgressIndicator(
-                                    strokeWidth:
-                                        2.5,
-                                    color:
-                                        Colors
-                                            .white,
-                                  ),
-                                )
-                              : Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment
-                                          .center,
-                                  children: [
-                                    const Icon(
-                                      Icons
-                                          .send_rounded,
-                                      color: Colors
-                                          .white,
-                                    ),
-                                    const SizedBox(
-                                      width: 10,
-                                    ),
-                                    Text(
-                                      AppText.get(
-                                        'send_money',
-                                      ),
-                                      style: appFont
-                                          .copyWith(
-                                        color: Colors
-                                            .white,
-                                        fontSize:
-                                            17,
-                                        fontWeight:
-                                            FontWeight
-                                                .bold,
-                                      ),
-                                    ),
-                                  ],
+                      child: _isProcessing
+                          ? const SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(
+                                  Icons.send_rounded,
+                                  color: Colors.white,
                                 ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  AppText.get('send_money'),
+                                  style: appFont.copyWith(
+                                    color: Colors.white,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
                     ),
                   ),
                 ],

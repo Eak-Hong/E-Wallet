@@ -10,6 +10,9 @@ import '../services/settings_service.dart';
 import '../services/app_text.dart';
 import '../services/language_service.dart';
 import '../services/onesignal_payment_service.dart';
+import '../widgets/transaction_animation_dialog.dart';
+import '../services/transfer_pin_service.dart';
+import 'set_transfer_pin_screen.dart';
 
 class WithdrawMoneyScreen extends StatefulWidget {
   const WithdrawMoneyScreen({super.key});
@@ -380,9 +383,22 @@ class _WithdrawMoneyScreenState extends State<WithdrawMoneyScreen> {
             ElevatedButton(
               onPressed: _isProcessing
                   ? null
-                  : () {
+                  : () async {
                       Navigator.of(dialogContext).pop();
-                      _processWithdrawal(amount);
+
+                      final bool pinAvailable = await _ensureTransferPin();
+
+                      if (!mounted || !pinAvailable) {
+                        return;
+                      }
+
+                      final bool pinVerified = await _showTransferPinDialog();
+
+                      if (!mounted || !pinVerified) {
+                        return;
+                      }
+
+                      await _processWithdrawal(amount);
                     },
               style: ElevatedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(
@@ -445,6 +461,482 @@ class _WithdrawMoneyScreenState extends State<WithdrawMoneyScreen> {
         ],
       ),
     );
+  }
+
+  Future<bool> _ensureTransferPin() async {
+    final String userId = UserService.currentUserId;
+
+    final bool hasPin = await TransferPinService.hasTransferPin(userId);
+
+    if (!mounted) {
+      return false;
+    }
+
+    if (hasPin) {
+      return true;
+    }
+
+    final bool? shouldSetPin = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(AppText.get('transfer_pin_required'), style: appFont),
+          content: Text(
+            AppText.get('create_transfer_pin_required_message'),
+            style: appFont,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(AppText.get('cancel'), style: appFont),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(AppText.get('set_transfer_pin'), style: appFont),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (!mounted || shouldSetPin != true) {
+      return false;
+    }
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => SetTransferPinScreen(userId: userId),
+      ),
+    );
+
+    if (!mounted) {
+      return false;
+    }
+
+    // The user must retry the withdrawal after setting a PIN.
+    return false;
+  }
+
+  // ============================================================
+  // TRANSFER PIN DIALOG
+  // ============================================================
+
+  Future<bool> _showTransferPinDialog() async {
+    final TextEditingController pinController = TextEditingController();
+
+    bool isVerifying = false;
+
+    final bool? result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            // ====================================================
+            // ADD DIGIT
+            // ====================================================
+
+            void addDigit(String digit) {
+              if (isVerifying) {
+                return;
+              }
+
+              if (pinController.text.length >= 6) {
+                return;
+              }
+
+              setDialogState(() {
+                pinController.text += digit;
+              });
+            }
+
+            // ====================================================
+            // DELETE DIGIT
+            // ====================================================
+
+            void deleteDigit() {
+              if (isVerifying) {
+                return;
+              }
+
+              if (pinController.text.isEmpty) {
+                return;
+              }
+
+              setDialogState(() {
+                pinController.text = pinController.text.substring(
+                  0,
+                  pinController.text.length - 1,
+                );
+              });
+            }
+
+            // ====================================================
+            // VERIFY PIN
+            // ====================================================
+
+            Future<void> verifyPin() async {
+              if (isVerifying) {
+                return;
+              }
+
+              final String pin = pinController.text.trim();
+
+              if (pin.length != 6) {
+                ScaffoldMessenger.of(dialogContext).hideCurrentSnackBar();
+
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      AppText.get('enter_all_6_digits'),
+                      style: appFont,
+                    ),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+
+                return;
+              }
+
+              setDialogState(() {
+                isVerifying = true;
+              });
+
+              final bool valid = await TransferPinService.verifyTransferPin(
+                userId: UserService.currentUserId,
+                pin: pin,
+              );
+
+              if (!dialogContext.mounted) {
+                return;
+              }
+
+              if (!valid) {
+                setDialogState(() {
+                  isVerifying = false;
+                  pinController.clear();
+                });
+
+                ScaffoldMessenger.of(dialogContext).hideCurrentSnackBar();
+
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      AppText.get('incorrect_transfer_pin'),
+                      style: appFont,
+                    ),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+
+                return;
+              }
+
+              Navigator.of(dialogContext).pop(true);
+            }
+
+            // ====================================================
+            // PIN CIRCLES
+            // ====================================================
+
+            Widget buildPinCircles() {
+              final int pinLength = pinController.text.length;
+
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(6, (index) {
+                  final bool filled = index < pinLength;
+
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    curve: Curves.easeOut,
+                    width: 18,
+                    height: 18,
+                    margin: const EdgeInsets.symmetric(horizontal: 8),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: filled ? primaryColor : Colors.white,
+                      border: Border.all(
+                        color: filled
+                            ? primaryColor
+                            : Colors.grey.withValues(alpha: 0.45),
+                        width: 1.5,
+                      ),
+                      boxShadow: filled
+                          ? [
+                              BoxShadow(
+                                color: primaryColor.withValues(alpha: 0.25),
+                                blurRadius: 8,
+                                spreadRadius: 1,
+                              ),
+                            ]
+                          : null,
+                    ),
+                  );
+                }),
+              );
+            }
+
+            // ====================================================
+            // NUMBER BUTTON
+            // ====================================================
+
+            Widget numberButton(String number) {
+              return SizedBox(
+                width: 72,
+                height: 58,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: isVerifying
+                        ? null
+                        : () {
+                            addDigit(number);
+                          },
+                    child: Center(
+                      child: Text(
+                        number,
+                        style: appFont.copyWith(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w600,
+                          color: textColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            // ====================================================
+            // DELETE BUTTON
+            // ====================================================
+
+            Widget deleteButton() {
+              return SizedBox(
+                width: 72,
+                height: 58,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: isVerifying ? null : deleteDigit,
+                    child: Center(
+                      child: Icon(
+                        Icons.backspace_outlined,
+                        size: 24,
+                        color: pinController.text.isEmpty
+                            ? secondaryTextColor.withValues(alpha: 0.35)
+                            : textColor,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return Dialog(
+              backgroundColor: Colors.transparent,
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 24,
+              ),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+                decoration: BoxDecoration(
+                  color: cardColor,
+                  borderRadius: BorderRadius.circular(30),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.18),
+                      blurRadius: 30,
+                      offset: const Offset(0, 12),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // ==================================================
+                    // ICON
+                    // ==================================================
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: primaryColor.withValues(alpha: 0.10),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.lock_outline_rounded,
+                        size: 32,
+                        color: primaryColor,
+                      ),
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    // ==================================================
+                    // TITLE
+                    // ==================================================
+                    Text(
+                      AppText.get('enter_transfer_pin'),
+                      textAlign: TextAlign.center,
+                      style: appFont.copyWith(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
+                      ),
+                    ),
+
+                    const SizedBox(height: 7),
+
+                    Text(
+                      AppText.get('enter_transfer_pin_description'),
+                      textAlign: TextAlign.center,
+                      style: appFont.copyWith(
+                        fontSize: 13,
+                        color: secondaryTextColor,
+                        height: 1.4,
+                      ),
+                    ),
+
+                    const SizedBox(height: 28),
+
+                    // ==================================================
+                    // PIN CIRCLES
+                    // ==================================================
+                    buildPinCircles(),
+
+                    const SizedBox(height: 28),
+
+                    // ==================================================
+                    // NUMBER PAD
+                    // ==================================================
+                    Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            numberButton('1'),
+                            numberButton('2'),
+                            numberButton('3'),
+                          ],
+                        ),
+
+                        const SizedBox(height: 6),
+
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            numberButton('4'),
+                            numberButton('5'),
+                            numberButton('6'),
+                          ],
+                        ),
+
+                        const SizedBox(height: 6),
+
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            numberButton('7'),
+                            numberButton('8'),
+                            numberButton('9'),
+                          ],
+                        ),
+
+                        const SizedBox(height: 6),
+
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            const SizedBox(width: 72, height: 58),
+                            numberButton('0'),
+                            deleteButton(),
+                          ],
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 24),
+
+                    // ==================================================
+                    // BUTTONS
+                    // ==================================================
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: isVerifying
+                                ? null
+                                : () {
+                                    Navigator.of(dialogContext).pop(false);
+                                  },
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 52),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                            ),
+                            child: Text(
+                              AppText.get('cancel'),
+                              style: appFont.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed:
+                                isVerifying || pinController.text.length != 6
+                                ? null
+                                : verifyPin,
+                            style: ElevatedButton.styleFrom(
+                              minimumSize: const Size(0, 52),
+                              backgroundColor: primaryColor,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                            ),
+                            child: isVerifying
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.5,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    AppText.get('verify_pin'),
+                                    style: appFont.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    pinController.dispose();
+
+    return result == true;
   }
 
   // ============================================================
@@ -560,17 +1052,16 @@ class _WithdrawMoneyScreenState extends State<WithdrawMoneyScreen> {
       accountNumberController.clear();
 
       // ========================================================
-      // SHOW PENDING CONFIRMATION
+      // SHOW PENDING ANIMATION
       // ========================================================
 
-      if (SettingsService.areNotificationsEnabled(userId)) {
-        AppNotification.show(
-          context: context,
-          title: AppText.get('pending'),
-          message: AppText.get('withdraw_request_submitted'),
-          icon: Icons.hourglass_top_rounded,
-        );
-      }
+      await showTransactionAnimationDialog(
+        context: context,
+        type: TransactionAnimationType.pending,
+        title: AppText.get('pending'),
+        message: AppText.get('withdraw_request_submitted'),
+        buttonText: AppText.get('done'),
+      );
     } catch (error, stackTrace) {
       debugPrint('Withdrawal request error: $error');
       debugPrint('Withdrawal request stack trace: $stackTrace');

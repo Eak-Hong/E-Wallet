@@ -13,6 +13,7 @@ import '../services/language_service.dart';
 import '../services/onesignal_payment_service.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
+import '../widgets/transaction_animation_dialog.dart';
 
 class AddMoneyScreen extends StatefulWidget {
   const AddMoneyScreen({super.key});
@@ -811,13 +812,14 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
 
       if (!mounted) return;
 
-      // This is a request, not a completed payment.
+      // This is a pending request, not a completed payment.
       // Do not credit the wallet or send a payment-success push.
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppText.get('add_money_request_submitted')),
-          behavior: SnackBarBehavior.floating,
-        ),
+      await showTransactionAnimationDialog(
+        context: context,
+        type: TransactionAnimationType.pending,
+        title: AppText.get('pending'),
+        message: AppText.get('add_money_request_submitted'),
+        buttonText: AppText.get('done'),
       );
     } catch (error, stackTrace) {
       debugPrint('========== ADD MONEY REQUEST FAILED ==========');

@@ -2908,11 +2908,24 @@ class AppText {
 
       'withdraw_request_submitted': {
         'English':
-            'Your withdrawal request has been submitted and is pending admin approval. Your balance will only be deducted after approval.',
+            'Your withdrawal request has been submitted and is pending admin approval.',
         'Khmer':
-            'សំណើដកប្រាក់របស់អ្នកត្រូវបានដាក់ស្នើ ហើយកំពុងរង់ចាំការអនុម័តពីអ្នកគ្រប់គ្រង។ សមតុល្យរបស់អ្នកនឹងត្រូវកាត់បន្ទាប់ពីការអនុម័តប៉ុណ្ណោះ។',
-        'Chinese': '您的提现申请已提交，正在等待管理员审核。只有审核通过后才会扣除您的余额。',
+            'សំណើដកប្រាក់របស់អ្នកត្រូវបានដាក់ស្នើ ហើយកំពុងរង់ចាំការអនុម័តពីអ្នកគ្រប់គ្រង។',
+        'Chinese': '您的提现申请已提交，正在等待管理员审核。',
       },
+
+    'your_request_awaiting_approval': {
+      'English': 'Your request is awaiting approval.',
+      'Khmer': 'សំណើរបស់អ្នកកំពុងរង់ចាំការអនុម័ត។',
+      'Chinese': '您的请求正在等待审批。',
+    },
+
+    'your_transfer_completed_successfully': {
+      'English': 'Your transfer was completed successfully.',
+      'Khmer': 'ការផ្ទេរប្រាក់របស់អ្នកបានបញ្ចប់ដោយជោគជ័យ។',
+      'Chinese': '您的转账已成功完成。',
+    },
+
     };
 
     return translations[key]?[language] ?? translations[key]?['English'] ?? key;
