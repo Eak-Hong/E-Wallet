@@ -42,6 +42,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
 
   XFile? _selectedReceipt;
   Uint8List? _selectedReceiptBytes;
+  String? _selectedReceiptMimeType;
   String? _receiptUrl;
 
   final List<String> paymentMethods = [
@@ -271,6 +272,44 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
     return total;
   }
 
+  String? _detectReceiptMimeType(Uint8List bytes) {
+    // JPEG
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xFF &&
+        bytes[1] == 0xD8 &&
+        bytes[2] == 0xFF) {
+      return 'image/jpeg';
+    }
+
+    // PNG
+    if (bytes.length >= 8 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47 &&
+        bytes[4] == 0x0D &&
+        bytes[5] == 0x0A &&
+        bytes[6] == 0x1A &&
+        bytes[7] == 0x0A) {
+      return 'image/png';
+    }
+
+    // WebP
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return 'image/webp';
+    }
+
+    return null;
+  }
+
   Future<void> _pickReceipt() async {
     try {
       final XFile? file = await _imagePicker.pickImage(
@@ -282,24 +321,15 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
 
       if (file == null || !mounted) return;
 
-      final String? mimeType = file.mimeType;
-      final bool isAllowedType =
-          mimeType == 'image/jpeg' ||
-          mimeType == 'image/png' ||
-          mimeType == 'image/webp';
-
-      if (!isAllowedType) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppText.get('receipt_upload_failed'))),
-        );
-        return;
-      }
-
       final Uint8List bytes = await file.readAsBytes();
 
       if (!mounted) return;
 
-      if (bytes.isEmpty || bytes.length > 400 * 1024) {
+      final String? detectedMimeType = _detectReceiptMimeType(bytes);
+
+      if (detectedMimeType == null ||
+          bytes.isEmpty ||
+          bytes.length > 400 * 1024) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(AppText.get('receipt_upload_failed'))),
         );
@@ -309,6 +339,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
       setState(() {
         _selectedReceipt = file;
         _selectedReceiptBytes = bytes;
+        _selectedReceiptMimeType = detectedMimeType;
         _receiptUrl = null;
       });
     } catch (e, stackTrace) {
@@ -741,7 +772,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
             ? bankNameController.text.trim()
             : null,
         receiptImage: method == 'QR Payment' && _selectedReceiptBytes != null
-            ? 'data:${_selectedReceipt!.mimeType ?? 'image/jpeg'};base64,'
+            ? 'data:${_selectedReceiptMimeType ?? 'image/jpeg'};base64,'
                   '${base64Encode(_selectedReceiptBytes!)}'
             : null,
       );
@@ -1207,17 +1238,63 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
                     ),
                     child: Column(
                       children: [
-                        Image.asset(
-                          'assets/images/qr_code.jpg',
-                          width: 240,
-                          height: 240,
-                          fit: BoxFit.contain,
-                          errorBuilder: (context, error, stackTrace) {
-                            return const Icon(
-                              Icons.broken_image_outlined,
-                              size: 80,
+                        GestureDetector(
+                          onTap: () {
+                            showDialog<void>(
+                              context: context,
+                              barrierDismissible: true,
+                              builder: (dialogContext) {
+                                return Dialog(
+                                  backgroundColor: Colors.transparent,
+                                  insetPadding: const EdgeInsets.all(16),
+                                  child: Stack(
+                                    alignment: Alignment.topRight,
+                                    children: [
+                                      InteractiveViewer(
+                                        minScale: 1,
+                                        maxScale: 4,
+                                        child: Image.asset(
+                                          'assets/images/qr_code.jpg',
+                                          fit: BoxFit.contain,
+                                          errorBuilder:
+                                              (context, error, stackTrace) {
+                                                return const Icon(
+                                                  Icons.broken_image_outlined,
+                                                  size: 80,
+                                                  color: Colors.white,
+                                                );
+                                              },
+                                        ),
+                                      ),
+                                      IconButton(
+                                        onPressed: () =>
+                                            Navigator.of(dialogContext).pop(),
+                                        icon: const Icon(
+                                          Icons.close_rounded,
+                                          color: Colors.white,
+                                        ),
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: Colors.black54,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
                             );
                           },
+                          child: Image.asset(
+                            'assets/images/qr_code.jpg',
+                            width: 240,
+                            height: 240,
+                            fit: BoxFit.contain,
+                            errorBuilder: (context, error, stackTrace) {
+                              return const Icon(
+                                Icons.broken_image_outlined,
+                                size: 80,
+                              );
+                            },
+                          ),
                         ),
                         const SizedBox(height: 12),
                         Text(
