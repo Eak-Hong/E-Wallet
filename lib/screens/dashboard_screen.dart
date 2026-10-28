@@ -28,6 +28,11 @@ import '../services/settings_service.dart';
 import '../services/app_text.dart';
 import '../services/language_service.dart';
 
+import 'package:flutter/foundation.dart';
+import 'package:onesignal_flutter/onesignal_flutter.dart';
+
+import '../services/onesignal_web_service.dart';
+
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
 
@@ -1184,6 +1189,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 foregroundColor: Colors.white,
               ),
               onPressed: () async {
+                try {
+                  if (kIsWeb) {
+                    await OneSignalWebService.logout();
+                  } else {
+                    OneSignal.logout();
+                  }
+                } catch (e) {
+                  debugPrint('OneSignal logout skipped: $e');
+                }
+
                 await FirebaseAuth.instance.signOut();
 
                 UserService.currentUserId = '';

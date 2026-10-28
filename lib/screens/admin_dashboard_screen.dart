@@ -9,6 +9,11 @@ import 'transaction_management_screen.dart';
 import 'fraud_detection_screen.dart';
 import 'utility_bill_management_screen.dart';
 
+import 'package:flutter/foundation.dart';
+import 'package:onesignal_flutter/onesignal_flutter.dart';
+
+import '../services/onesignal_web_service.dart';
+
 const Color _navy = Color(0xFF20134D);
 const Color _purple = Color(0xFF7047EB);
 const Color _blue = Color(0xFF3182F6);
@@ -37,7 +42,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       _green,
     ),
     _AdminMenuItem('Transactions', Icons.swap_horiz_rounded, _orange),
-    _AdminMenuItem('Utility Bill Management', Icons.receipt_long_rounded,  Color(0xFF14B8A6),),
+    _AdminMenuItem(
+      'Utility Bill Management',
+      Icons.receipt_long_rounded,
+      Color(0xFF14B8A6),
+    ),
     _AdminMenuItem('Fraud Detection', Icons.shield_rounded, _pink),
     _AdminMenuItem(
       'User Risk Management',
@@ -321,6 +330,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     try {
       if (user != null) {
         await SessionService.clearLocalSession(user.uid);
+      }
+
+      try {
+        if (kIsWeb) {
+          await OneSignalWebService.logout();
+        } else {
+          OneSignal.logout();
+        }
+      } catch (e) {
+        debugPrint('OneSignal logout skipped: $e');
       }
 
       await auth.signOut();

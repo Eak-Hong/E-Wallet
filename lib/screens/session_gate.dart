@@ -1,4 +1,3 @@
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
@@ -47,16 +46,21 @@ class _SessionGateState extends State<SessionGate> {
 
     try {
       // 1. Verify the local session.
-      final isVerified =
-          await SessionService.isLocallyVerified(uid);
+      final isVerified = await SessionService.isLocallyVerified(uid);
 
-      final localToken =
-          await SessionService.getLocalToken(uid);
+      final localToken = await SessionService.getLocalToken(uid);
 
-      if (!isVerified ||
-          localToken == null ||
-          localToken.isEmpty) {
+      if (!isVerified || localToken == null || localToken.isEmpty) {
         await SessionService.clearLocalSession(uid);
+        try {
+          if (kIsWeb) {
+            await OneSignalWebService.logout();
+          } else {
+            OneSignal.logout();
+          }
+        } catch (e) {
+          debugPrint('OneSignal logout skipped: $e');
+        }
         await auth.signOut();
         return const LoginScreen();
       }
@@ -72,6 +76,15 @@ class _SessionGateState extends State<SessionGate> {
 
       if (!sessionDoc.exists || activeToken != localToken) {
         await SessionService.clearLocalSession(uid);
+        try {
+          if (kIsWeb) {
+            await OneSignalWebService.logout();
+          } else {
+            OneSignal.logout();
+          }
+        } catch (e) {
+          debugPrint('OneSignal logout skipped: $e');
+        }
         await auth.signOut();
         return const LoginScreen();
       }
@@ -84,6 +97,15 @@ class _SessionGateState extends State<SessionGate> {
 
       if (!userDoc.exists) {
         await SessionService.clearLocalSession(uid);
+        try {
+          if (kIsWeb) {
+            await OneSignalWebService.logout();
+          } else {
+            OneSignal.logout();
+          }
+        } catch (e) {
+          debugPrint('OneSignal logout skipped: $e');
+        }
         await auth.signOut();
         return const LoginScreen();
       }
@@ -91,12 +113,10 @@ class _SessionGateState extends State<SessionGate> {
       final data = userDoc.data() ?? <String, dynamic>{};
 
       UserService.currentUserId = uid;
-      UserService.currentUserName =
-          (data['fullName'] ?? '').toString();
-      UserService.currentUserEmail =
-          (data['email'] ?? user.email ?? '').toString();
-      UserService.currentUserPhone =
-          (data['phone'] ?? '').toString();
+      UserService.currentUserName = (data['fullName'] ?? '').toString();
+      UserService.currentUserEmail = (data['email'] ?? user.email ?? '')
+          .toString();
+      UserService.currentUserPhone = (data['phone'] ?? '').toString();
       UserService.currentUserPassword = '';
 
       // 4. Restore settings and language.
@@ -113,7 +133,6 @@ class _SessionGateState extends State<SessionGate> {
       } catch (e) {
         debugPrint('OneSignal restore skipped: $e');
       }
-
 
       // 6. Determine whether this user is an admin.
       final tokenResult = await user.getIdTokenResult(true);
@@ -142,9 +161,7 @@ class _SessionGateState extends State<SessionGate> {
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(),
-            ),
+            body: Center(child: CircularProgressIndicator()),
           );
         }
 
