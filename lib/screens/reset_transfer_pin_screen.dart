@@ -5,35 +5,28 @@ import 'package:google_fonts/google_fonts.dart';
 import '../services/transfer_pin_service.dart';
 import '../services/language_service.dart';
 import '../services/app_text.dart';
+import 'setting_screen.dart';
 
 class ResetTransferPinScreen extends StatefulWidget {
-  const ResetTransferPinScreen({
-    super.key,
-    required this.userId,
-  });
+  const ResetTransferPinScreen({super.key, required this.userId});
 
   final String userId;
 
   @override
-  State<ResetTransferPinScreen> createState() =>
-      _ResetTransferPinScreenState();
+  State<ResetTransferPinScreen> createState() => _ResetTransferPinScreenState();
 }
 
-class _ResetTransferPinScreenState
-    extends State<ResetTransferPinScreen> {
-  final TextEditingController _newPinController =
-      TextEditingController();
+class _ResetTransferPinScreenState extends State<ResetTransferPinScreen> {
+  final TextEditingController _newPinController = TextEditingController();
 
-  final TextEditingController _confirmPinController =
-      TextEditingController();
+  final TextEditingController _confirmPinController = TextEditingController();
 
   bool _hideNewPin = true;
   bool _hideConfirmPin = true;
   bool _isSaving = false;
 
   TextStyle get appFont {
-    final language =
-        LanguageService.languageNotifier.value;
+    final language = LanguageService.languageNotifier.value;
 
     switch (language) {
       case 'Khmer':
@@ -61,10 +54,7 @@ class _ResetTransferPinScreenState
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(
-            message,
-            style: appFont,
-          ),
+          content: Text(message, style: appFont),
           behavior: SnackBarBehavior.floating,
           margin: const EdgeInsets.all(16),
         ),
@@ -72,41 +62,27 @@ class _ResetTransferPinScreenState
   }
 
   Future<void> _resetPin() async {
-    final String newPin =
-        _newPinController.text.trim();
+    final String newPin = _newPinController.text.trim();
 
-    final String confirmPin =
-        _confirmPinController.text.trim();
+    final String confirmPin = _confirmPinController.text.trim();
 
     if (newPin.length != 6) {
-      _showMessage(
-        AppText.get('new_transfer_pin_6_digits'),
-      );
+      _showMessage(AppText.get('new_transfer_pin_6_digits'));
       return;
     }
 
     if (confirmPin.length != 6) {
-      _showMessage(
-        AppText.get(
-          'confirm_new_transfer_pin_6_digits',
-        ),
-      );
+      _showMessage(AppText.get('confirm_new_transfer_pin_6_digits'));
       return;
     }
 
     if (newPin != confirmPin) {
-      _showMessage(
-        AppText.get(
-          'new_transfer_pins_do_not_match',
-        ),
-      );
+      _showMessage(AppText.get('new_transfer_pins_do_not_match'));
       return;
     }
 
     if (widget.userId.isEmpty) {
-      _showMessage(
-        AppText.get('user_not_found'),
-      );
+      _showMessage(AppText.get('user_not_found'));
       return;
     }
 
@@ -117,8 +93,7 @@ class _ResetTransferPinScreenState
     FocusScope.of(context).unfocus();
 
     try {
-      final bool saved =
-          await TransferPinService.setTransferPin(
+      final bool saved = await TransferPinService.setTransferPin(
         userId: widget.userId,
         pin: newPin,
       );
@@ -130,11 +105,7 @@ class _ResetTransferPinScreenState
           _isSaving = false;
         });
 
-        _showMessage(
-          AppText.get(
-            'unable_to_change_transfer_pin',
-          ),
-        );
+        _showMessage(AppText.get('unable_to_change_transfer_pin'));
 
         return;
       }
@@ -143,23 +114,19 @@ class _ResetTransferPinScreenState
         _isSaving = false;
       });
 
-      _showMessage(
-        AppText.get(
-          'transfer_pin_reset_successfully',
-        ),
-      );
+      _showMessage(AppText.get('transfer_pin_reset_successfully'));
 
-      await Future.delayed(
-        const Duration(milliseconds: 700),
-      );
+      await Future.delayed(const Duration(milliseconds: 700));
 
       if (!mounted) return;
 
-      Navigator.pop(context);
-    } catch (e) {
-      debugPrint(
-        'RESET TRANSFER PIN ERROR: $e',
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const SettingScreen()),
+        (route) => route.isFirst,
       );
+    } catch (e) {
+      debugPrint('RESET TRANSFER PIN ERROR: $e');
 
       if (!mounted) return;
 
@@ -167,11 +134,7 @@ class _ResetTransferPinScreenState
         _isSaving = false;
       });
 
-      _showMessage(
-        AppText.get(
-          'unable_to_change_transfer_pin',
-        ),
-      );
+      _showMessage(AppText.get('unable_to_change_transfer_pin'));
     }
   }
 
@@ -186,9 +149,7 @@ class _ResetTransferPinScreenState
       obscureText: obscureText,
       keyboardType: TextInputType.number,
       maxLength: 6,
-      inputFormatters: [
-        FilteringTextInputFormatter.digitsOnly,
-      ],
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
       style: appFont.copyWith(
         fontSize: 20,
         fontWeight: FontWeight.bold,
@@ -198,9 +159,7 @@ class _ResetTransferPinScreenState
       decoration: InputDecoration(
         counterText: '',
         labelText: label,
-        prefixIcon: const Icon(
-          Icons.lock_outline_rounded,
-        ),
+        prefixIcon: const Icon(Icons.lock_outline_rounded),
         suffixIcon: IconButton(
           onPressed: onToggle,
           icon: Icon(
@@ -209,15 +168,11 @@ class _ResetTransferPinScreenState
                 : Icons.visibility_off_outlined,
           ),
         ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(
-            color: Theme.of(context)
-                .colorScheme
-                .primary,
+            color: Theme.of(context).colorScheme.primary,
             width: 2,
           ),
         ),
@@ -227,27 +182,19 @@ class _ResetTransferPinScreenState
 
   @override
   Widget build(BuildContext context) {
-    final bool isDark =
-        Theme.of(context).brightness ==
-            Brightness.dark;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final Color textColor =
-        isDark ? Colors.white : Colors.black87;
+    final Color textColor = isDark ? Colors.white : Colors.black87;
 
-    final Color secondaryTextColor =
-        isDark ? Colors.white70 : Colors.black54;
+    final Color secondaryTextColor = isDark ? Colors.white70 : Colors.black54;
 
     final appFontStyle = appFont;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          AppText.get(
-            'reset_transfer_pin',
-          ),
-          style: appFontStyle.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
+          AppText.get('reset_transfer_pin'),
+          style: appFontStyle.copyWith(fontWeight: FontWeight.bold),
         ),
       ),
       body: SafeArea(
@@ -255,14 +202,11 @@ class _ResetTransferPinScreenState
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: 500,
-              ),
+              constraints: const BoxConstraints(maxWidth: 500),
               child: Card(
                 elevation: 0,
                 shape: RoundedRectangleBorder(
-                  borderRadius:
-                      BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(24),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(24),
@@ -272,9 +216,7 @@ class _ResetTransferPinScreenState
                         width: 76,
                         height: 76,
                         decoration: BoxDecoration(
-                          color: Colors.blue.withValues(
-                            alpha: 0.12,
-                          ),
+                          color: Colors.blue.withValues(alpha: 0.12),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
@@ -287,9 +229,7 @@ class _ResetTransferPinScreenState
                       const SizedBox(height: 24),
 
                       Text(
-                        AppText.get(
-                          'reset_transfer_pin',
-                        ),
+                        AppText.get('reset_transfer_pin'),
                         textAlign: TextAlign.center,
                         style: appFontStyle.copyWith(
                           fontSize: 24,
@@ -301,9 +241,7 @@ class _ResetTransferPinScreenState
                       const SizedBox(height: 12),
 
                       Text(
-                        AppText.get(
-                          'reset_transfer_pin_description',
-                        ),
+                        AppText.get('reset_transfer_pin_description'),
                         textAlign: TextAlign.center,
                         style: appFontStyle.copyWith(
                           fontSize: 14,
@@ -315,17 +253,12 @@ class _ResetTransferPinScreenState
                       const SizedBox(height: 30),
 
                       _buildPinField(
-                        controller:
-                            _newPinController,
-                        label: AppText.get(
-                          'new_transfer_pin',
-                        ),
-                        obscureText:
-                            _hideNewPin,
+                        controller: _newPinController,
+                        label: AppText.get('new_transfer_pin'),
+                        obscureText: _hideNewPin,
                         onToggle: () {
                           setState(() {
-                            _hideNewPin =
-                                !_hideNewPin;
+                            _hideNewPin = !_hideNewPin;
                           });
                         },
                       ),
@@ -333,17 +266,12 @@ class _ResetTransferPinScreenState
                       const SizedBox(height: 18),
 
                       _buildPinField(
-                        controller:
-                            _confirmPinController,
-                        label: AppText.get(
-                          'confirm_new_transfer_pin',
-                        ),
-                        obscureText:
-                            _hideConfirmPin,
+                        controller: _confirmPinController,
+                        label: AppText.get('confirm_new_transfer_pin'),
+                        obscureText: _hideConfirmPin,
                         onToggle: () {
                           setState(() {
-                            _hideConfirmPin =
-                                !_hideConfirmPin;
+                            _hideConfirmPin = !_hideConfirmPin;
                           });
                         },
                       ),
@@ -354,38 +282,24 @@ class _ResetTransferPinScreenState
                         width: double.infinity,
                         height: 54,
                         child: ElevatedButton(
-                          onPressed:
-                              _isSaving
-                                  ? null
-                                  : _resetPin,
-                          style:
-                              ElevatedButton.styleFrom(
-                            shape:
-                                RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius.circular(
-                                16,
-                              ),
+                          onPressed: _isSaving ? null : _resetPin,
+                          style: ElevatedButton.styleFrom(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
                             ),
                           ),
                           child: _isSaving
                               ? const SizedBox(
                                   width: 22,
                                   height: 22,
-                                  child:
-                                      CircularProgressIndicator(
+                                  child: CircularProgressIndicator(
                                     strokeWidth: 2,
                                   ),
                                 )
                               : Text(
-                                  AppText.get(
-                                    'save_new_pin',
-                                  ),
-                                  style:
-                                      appFontStyle
-                                          .copyWith(
-                                    fontWeight:
-                                        FontWeight.bold,
+                                  AppText.get('save_new_pin'),
+                                  style: appFontStyle.copyWith(
+                                    fontWeight: FontWeight.bold,
                                   ),
                                 ),
                         ),
