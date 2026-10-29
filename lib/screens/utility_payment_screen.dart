@@ -10,6 +10,7 @@ import '../services/language_service.dart';
 import '../services/utility_bill_service.dart';
 import '../services/onesignal_payment_service.dart';
 import '../widgets/transfer_pin_prompt.dart';
+import 'package:lottie/lottie.dart';
 
 class UtilityPaymentScreen extends StatefulWidget {
   const UtilityPaymentScreen({
@@ -372,49 +373,66 @@ class _UtilityPaymentScreenState extends State<UtilityPaymentScreen> {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        icon: const Icon(Icons.check_circle, color: Colors.green, size: 64),
-        title: Text(
-          AppText.get('payment_successful'),
-          textAlign: TextAlign.center,
-          style: font.copyWith(fontWeight: FontWeight.bold),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              AppText.getWithValues('utility_bill_paid_successfully', {
-                'utility': _displayUtilityForPopup(utilityType),
-              }),
-              textAlign: TextAlign.center,
-              style: font,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              AppText.getWithValues('amount_label', {
-                'amount': '\$${amount.toStringAsFixed(2)}',
-              }),
-              style: font.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              AppText.getWithValues('reference_label', {
-                'reference': transactionId,
-              }),
-              textAlign: TextAlign.center,
-              style: font.copyWith(fontSize: 12),
-            ),
-          ],
-        ),
-        actions: [
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(AppText.get('done')),
+      builder: (dialogContext) => Dialog.fullscreen(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Lottie.asset(
+                  'assets/animations/transfer_success.json',
+                  height: 180,
+                  repeat: false,
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  AppText.get('payment_successful'),
+                  textAlign: TextAlign.center,
+                  style: font.copyWith(
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  AppText.getWithValues('utility_bill_paid_successfully', {
+                    'utility': _displayUtilityForPopup(utilityType),
+                  }),
+                  textAlign: TextAlign.center,
+                  style: font,
+                ),
+                const SizedBox(height: 28),
+                Text(
+                  AppText.getWithValues('amount_label', {
+                    'amount': '\$${amount.toStringAsFixed(2)}',
+                  }),
+                  style: font.copyWith(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  AppText.getWithValues('reference_label', {
+                    'reference': transactionId,
+                  }),
+                  textAlign: TextAlign.center,
+                  style: font.copyWith(fontSize: 12),
+                ),
+                const SizedBox(height: 36),
+                const Spacer(),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    child: Text(AppText.get('done')),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

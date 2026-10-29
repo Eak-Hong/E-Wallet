@@ -7,6 +7,7 @@ import '../services/language_service.dart';
 import '../services/utility_bill_service.dart';
 import '../services/onesignal_payment_service.dart';
 import '../widgets/transfer_pin_prompt.dart';
+import 'package:lottie/lottie.dart';
 
 class PhoneTopUpScreen extends StatefulWidget {
   const PhoneTopUpScreen({super.key});
@@ -218,10 +219,51 @@ class _PhoneTopUpScreenState extends State<PhoneTopUpScreen> {
 
       _amountController.clear();
 
-      _showMessage(
-        AppText.getWithValues('phone_top_up_success', {
-          'reference': transactionId,
-        }),
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => Dialog.fullscreen(
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Lottie.asset(
+                    'assets/animations/transfer_success.json',
+                    height: 180,
+                    repeat: false,
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    AppText.get('payment_successful'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    AppText.getWithValues('phone_top_up_success', {
+                      'reference': transactionId,
+                    }),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 36),
+                  const Spacer(),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(),
+                      child: Text(AppText.get('done')),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
