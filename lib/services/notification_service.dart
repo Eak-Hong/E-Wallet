@@ -42,6 +42,7 @@ class NotificationService {
     required String type,
     required double amount,
     String? personName,
+    String? notificationId,
   }) async {
     String title;
     String message;
@@ -87,6 +88,48 @@ class NotificationService {
             'for ${personName ?? 'your phone'} was recorded successfully.';
         break;
 
+      case 'add_money_pending':
+        title = 'Add Money Pending';
+        message =
+            'Your Add Money request for \$${amount.toStringAsFixed(2)} '
+            'is pending admin approval.';
+        break;
+
+      case 'add_money_approved':
+        title = 'Add Money Approved';
+        message =
+            'Your Add Money request for \$${amount.toStringAsFixed(2)} '
+            'was approved.';
+        break;
+
+      case 'add_money_rejected':
+        title = 'Add Money Rejected';
+        message =
+            'Your Add Money request for \$${amount.toStringAsFixed(2)} '
+            'was rejected.';
+        break;
+
+      case 'withdraw_money_pending':
+        title = 'Withdrawal Pending';
+        message =
+            'Your withdrawal request for \$${amount.toStringAsFixed(2)} '
+            'is pending admin approval.';
+        break;
+
+      case 'withdraw_money_approved':
+        title = 'Withdrawal Approved';
+        message =
+            'Your withdrawal request for \$${amount.toStringAsFixed(2)} '
+            'was approved.';
+        break;
+
+      case 'withdraw_money_rejected':
+        title = 'Withdrawal Rejected';
+        message =
+            'Your withdrawal request for \$${amount.toStringAsFixed(2)} '
+            'was rejected.';
+        break;
+
       default:
         title = 'Transaction';
         message =
@@ -105,7 +148,15 @@ class NotificationService {
     };
 
     try {
-      final docRef = await _notificationCollection(userId).add(notification);
+      final docRef = notificationId == null
+          ? await _notificationCollection(userId).add(notification)
+          : _notificationCollection(userId).doc(notificationId);
+
+      if (notificationId != null) {
+        await docRef.set(notification);
+      }
+
+      notifications.removeWhere((item) => item['id'] == docRef.id);
 
       notifications.insert(0, {
         ...notification,

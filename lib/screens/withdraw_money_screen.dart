@@ -1020,6 +1020,14 @@ class _WithdrawMoneyScreenState extends State<WithdrawMoneyScreen> {
           );
 
       if (transactionId != null) {
+        await NotificationService.addNotification(
+          userId: userId,
+          type: 'withdraw_money_pending',
+          amount: amount.abs(),
+          personName: bankNameController.text.trim(),
+          notificationId: '${transactionId}_withdraw_money_pending',
+        );
+
         final notificationSent =
             await OneSignalPaymentService.sendForPendingRequest(
               requestId: transactionId,

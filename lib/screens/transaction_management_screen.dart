@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import '../services/notification_service.dart';
 
 class TransactionManagementScreen extends StatefulWidget {
   const TransactionManagementScreen({super.key});
@@ -49,6 +50,47 @@ class _TransactionManagementScreenState
   double _amount(dynamic value) {
     if (value is num) return value.toDouble();
     return double.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  Future<void> _addRequestStatusNotification({
+    required String requestId,
+    required String notificationType,
+  }) async {
+    try {
+      final snapshot = await FirebaseFirestore.instance
+          .collection('transactions')
+          .doc(requestId)
+          .get();
+
+      final data = snapshot.data();
+
+      if (!snapshot.exists || data == null) {
+        debugPrint('Cannot notify: transaction $requestId was not found.');
+        return;
+      }
+
+      final userId = data['userId']?.toString() ?? '';
+      final rawAmount = data['amount'];
+
+      final double amount = rawAmount is num
+          ? rawAmount.toDouble().abs()
+          : (double.tryParse(rawAmount?.toString() ?? '') ?? 0).abs();
+
+      if (userId.isEmpty || !amount.isFinite || amount <= 0) {
+        debugPrint('Cannot notify: invalid user ID or amount for $requestId.');
+        return;
+      }
+
+      await NotificationService.addNotification(
+        userId: userId,
+        type: notificationType,
+        amount: amount,
+        personName: data['method']?.toString() ?? data['bankName']?.toString(),
+        notificationId: '${requestId}_$notificationType',
+      );
+    } catch (error) {
+      debugPrint('Error creating request-status notification: $error');
+    }
   }
 
   DateTime? _date(dynamic value) {
@@ -959,6 +1001,11 @@ class _TransactionManagementScreenState
         );
       }
 
+      await _addRequestStatusNotification(
+        requestId: requestId,
+        notificationType: 'add_money_approved',
+      );
+
       if (!mounted) return;
 
       if (dialogContext.mounted) {
@@ -1049,6 +1096,11 @@ class _TransactionManagementScreenState
               'Unable to reject Add Money request.',
         );
       }
+
+      await _addRequestStatusNotification(
+        requestId: requestId,
+        notificationType: 'add_money_rejected',
+      );
 
       if (!mounted) return;
 
@@ -1144,6 +1196,13 @@ class _TransactionManagementScreenState
         throw Exception(
           result['message']?.toString() ??
               'Unable to approve withdrawal request.',
+        );
+      }
+
+      if (!retryNotification) {
+        await _addRequestStatusNotification(
+          requestId: requestId,
+          notificationType: 'withdraw_money_approved',
         );
       }
 
@@ -1258,6 +1317,11 @@ class _TransactionManagementScreenState
               'Unable to reject withdrawal request.',
         );
       }
+
+      await _addRequestStatusNotification(
+        requestId: requestId,
+        notificationType: 'withdraw_money_rejected',
+      );
 
       if (!mounted) return;
 

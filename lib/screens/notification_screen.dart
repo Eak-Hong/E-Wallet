@@ -132,6 +132,24 @@ class _NotificationScreenState extends State<NotificationScreen> {
       case 'phone-top-up':
         return AppText.get('phone_top_up_successful');
 
+      case 'add_money_pending':
+        return AppText.get('add_money_request_pending_title');
+
+      case 'add_money_approved':
+        return AppText.get('add_money_request_approved_title');
+
+      case 'add_money_rejected':
+        return AppText.get('add_money_request_rejected_title');
+
+      case 'withdraw_money_pending':
+        return AppText.get('withdraw_money_request_pending_title');
+
+      case 'withdraw_money_approved':
+        return AppText.get('withdraw_money_request_approved_title');
+
+      case 'withdraw_money_rejected':
+        return AppText.get('withdraw_money_request_rejected_title');
+
       default:
         return AppText.get('notifications');
     }
@@ -205,6 +223,38 @@ class _NotificationScreenState extends State<NotificationScreen> {
           'amount': amount.toStringAsFixed(2),
           'person': personName.isEmpty ? AppText.get('your_phone') : personName,
         });
+
+      case 'add_money_pending':
+        return AppText.getWithValues('add_money_request_pending_message', {
+          'amount': formattedAmount,
+        });
+
+      case 'add_money_approved':
+        return AppText.getWithValues('add_money_request_approved_message', {
+          'amount': formattedAmount,
+        });
+
+      case 'add_money_rejected':
+        return AppText.getWithValues('add_money_request_rejected_message', {
+          'amount': formattedAmount,
+        });
+
+      case 'withdraw_money_pending':
+        return AppText.getWithValues('withdraw_money_request_pending_message', {
+          'amount': formattedAmount,
+        });
+
+      case 'withdraw_money_approved':
+        return AppText.getWithValues(
+          'withdraw_money_request_approved_message',
+          {'amount': formattedAmount},
+        );
+
+      case 'withdraw_money_rejected':
+        return AppText.getWithValues(
+          'withdraw_money_request_rejected_message',
+          {'amount': formattedAmount},
+        );
 
       default:
         final String savedMessage = notification['message']?.toString() ?? '';
@@ -330,6 +380,16 @@ class _NotificationScreenState extends State<NotificationScreen> {
       case 'utility bill':
         return Icons.receipt_long_rounded;
 
+      case 'add_money_pending':
+      case 'add_money_approved':
+      case 'add_money_rejected':
+        return Icons.add_circle_rounded;
+
+      case 'withdraw_money_pending':
+      case 'withdraw_money_approved':
+      case 'withdraw_money_rejected':
+        return Icons.account_balance_wallet_rounded;
+
       default:
         return Icons.notifications_rounded;
     }
@@ -365,6 +425,20 @@ class _NotificationScreenState extends State<NotificationScreen> {
       case 'utility bill':
       case 'utility_bill':
         return Colors.teal;
+
+      case 'add_money_pending':
+      case 'withdraw_money_pending':
+        return Colors.orange;
+
+      case 'add_money_approved':
+        return receivedColor;
+
+      case 'withdraw_money_approved':
+        return sentColor;
+
+      case 'add_money_rejected':
+      case 'withdraw_money_rejected':
+        return sentColor;
 
       default:
         return primaryColor;

@@ -2914,18 +2914,83 @@ class AppText {
         'Chinese': '您的提现申请已提交，正在等待管理员审核。',
       },
 
-    'your_request_awaiting_approval': {
-      'English': 'Your request is awaiting approval.',
-      'Khmer': 'សំណើរបស់អ្នកកំពុងរង់ចាំការអនុម័ត។',
-      'Chinese': '您的请求正在等待审批。',
-    },
+      'your_request_awaiting_approval': {
+        'English': 'Your request is awaiting approval.',
+        'Khmer': 'សំណើរបស់អ្នកកំពុងរង់ចាំការអនុម័ត។',
+        'Chinese': '您的请求正在等待审批。',
+      },
 
-    'your_transfer_completed_successfully': {
-      'English': 'Your transfer was completed successfully.',
-      'Khmer': 'ការផ្ទេរប្រាក់របស់អ្នកបានបញ្ចប់ដោយជោគជ័យ។',
-      'Chinese': '您的转账已成功完成。',
-    },
+      'your_transfer_completed_successfully': {
+        'English': 'Your transfer was completed successfully.',
+        'Khmer': 'ការផ្ទេរប្រាក់របស់អ្នកបានបញ្ចប់ដោយជោគជ័យ។',
+        'Chinese': '您的转账已成功完成。',
+      },
 
+      'add_money_request_pending_title': {
+        'English': 'Add Money Pending',
+        'Khmer': 'ការបញ្ចូលប្រាក់កំពុងរង់ចាំ',
+        'Chinese': '充值申请待审批',
+      },
+      'add_money_request_approved_title': {
+        'English': 'Add Money Approved',
+        'Khmer': 'ការបញ្ចូលប្រាក់ត្រូវបានអនុម័ត',
+        'Chinese': '充值申请已批准',
+      },
+      'add_money_request_rejected_title': {
+        'English': 'Add Money Rejected',
+        'Khmer': 'ការបញ្ចូលប្រាក់ត្រូវបានបដិសេធ',
+        'Chinese': '充值申请已拒绝',
+      },
+      'withdraw_money_request_pending_title': {
+        'English': 'Withdrawal Pending',
+        'Khmer': 'ការដកប្រាក់កំពុងរង់ចាំ',
+        'Chinese': '提现申请待审批',
+      },
+      'withdraw_money_request_approved_title': {
+        'English': 'Withdrawal Approved',
+        'Khmer': 'ការដកប្រាក់ត្រូវបានអនុម័ត',
+        'Chinese': '提现申请已批准',
+      },
+      'withdraw_money_request_rejected_title': {
+        'English': 'Withdrawal Rejected',
+        'Khmer': 'ការដកប្រាក់ត្រូវបានបដិសេធ',
+        'Chinese': '提现申请已拒绝',
+      },
+
+      'add_money_request_pending_message': {
+        'English':
+            'Your Add Money request for {amount} is pending admin approval.',
+        'Khmer':
+            'សំណើបញ្ចូលប្រាក់ចំនួន {amount} របស់អ្នកកំពុងរង់ចាំការអនុម័តពីអ្នកគ្រប់គ្រង។',
+        'Chinese': '您的 {amount} 充值申请正在等待管理员审批。',
+      },
+      'add_money_request_approved_message': {
+        'English': 'Your Add Money request for {amount} was approved.',
+        'Khmer': 'សំណើបញ្ចូលប្រាក់ចំនួន {amount} របស់អ្នកត្រូវបានអនុម័ត។',
+        'Chinese': '您的 {amount} 充值申请已获批准。',
+      },
+      'add_money_request_rejected_message': {
+        'English': 'Your Add Money request for {amount} was rejected.',
+        'Khmer': 'សំណើបញ្ចូលប្រាក់ចំនួន {amount} របស់អ្នកត្រូវបានបដិសេធ។',
+        'Chinese': '您的 {amount} 充值申请已被拒绝。',
+      },
+      'withdraw_money_request_pending_message': {
+        'English':
+            'Your withdrawal request for {amount} is pending admin approval.',
+        'Khmer':
+            'សំណើដកប្រាក់ចំនួន {amount} របស់អ្នកកំពុងរង់ចាំការអនុម័តពីអ្នកគ្រប់គ្រង។',
+        'Chinese': '您的 {amount} 提现申请正在等待管理员审批。',
+      },
+      'withdraw_money_request_approved_message': {
+        'English': 'Your withdrawal request for {amount} was approved.',
+        'Khmer': 'សំណើដកប្រាក់ចំនួន {amount} របស់អ្នកត្រូវបានអនុម័ត។',
+        'Chinese': '您的 {amount} 提现申请已获批准。',
+      },
+      'withdraw_money_request_rejected_message': {
+        'English': 'Your withdrawal request for {amount} was rejected.',
+        'Khmer': 'សំណើដកប្រាក់ចំនួន {amount} របស់អ្នកត្រូវបានបដិសេធ។',
+        'Chinese': '您的 {amount} 提现申请已被拒绝。',
+      },
     };
 
     return translations[key]?[language] ?? translations[key]?['English'] ?? key;

@@ -779,6 +779,14 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
       );
 
       if (requestId != null) {
+        await NotificationService.addNotification(
+          userId: userId,
+          type: 'add_money_pending',
+          amount: amount.abs(),
+          personName: method,
+          notificationId: '${requestId}_add_money_pending',
+        );
+
         final notificationSent =
             await OneSignalPaymentService.sendForPendingRequest(
               requestId: requestId,
