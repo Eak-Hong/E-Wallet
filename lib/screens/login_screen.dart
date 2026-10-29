@@ -555,7 +555,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     left: 0,
                     right: 0,
                     child: Container(
-                      height: 260,
+                      height: 340,
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
@@ -585,60 +585,65 @@ class _LoginScreenState extends State<LoginScreen> {
                               // ==================================================
                               // TOP BAR
                               // ==================================================
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Container(
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.16,
+                              Transform.translate(
+                                offset: const Offset(
+                                  0,
+                                  15,
+                                ), // Move both buttons down 10 pixels
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Container(
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.16,
+                                        ),
+                                        borderRadius: BorderRadius.circular(14),
                                       ),
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                    child: IconButton(
-                                      tooltip: isDarkMode
-                                          ? 'Light Mode'
-                                          : 'Dark Mode',
-                                      onPressed: () {
-                                        _toggleDarkMode(isDarkMode);
-                                      },
-                                      icon: Icon(
-                                        isDarkMode
-                                            ? Icons.light_mode
-                                            : Icons.dark_mode,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-
-                                  Container(
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.16,
-                                      ),
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                    child: TextButton.icon(
-                                      onPressed: _showLanguageDialog,
-                                      icon: const Icon(
-                                        Icons.language,
-                                        color: Colors.white,
-                                      ),
-                                      label: Text(
-                                        language == 'Khmer'
-                                            ? 'ភាសាខ្មែរ'
-                                            : language == 'Chinese'
-                                            ? '中文'
-                                            : 'English',
-                                        style: appFont.copyWith(
+                                      child: IconButton(
+                                        tooltip: isDarkMode
+                                            ? 'Light Mode'
+                                            : 'Dark Mode',
+                                        onPressed: () {
+                                          _toggleDarkMode(isDarkMode);
+                                        },
+                                        icon: Icon(
+                                          isDarkMode
+                                              ? Icons.light_mode
+                                              : Icons.dark_mode,
                                           color: Colors.white,
-                                          fontWeight: FontWeight.w600,
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                    Container(
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.16,
+                                        ),
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                      child: TextButton.icon(
+                                        onPressed: _showLanguageDialog,
+                                        icon: const Icon(
+                                          Icons.language,
+                                          color: Colors.white,
+                                        ),
+                                        label: Text(
+                                          language == 'Khmer'
+                                              ? 'ភាសាខ្មែរ'
+                                              : language == 'Chinese'
+                                              ? '中文'
+                                              : 'English',
+                                          style: appFont.copyWith(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
 
                               const SizedBox(height: 35),
