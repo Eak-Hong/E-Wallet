@@ -1,7 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'dart:async';
 
 class NotificationService {
+  static StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
+  _notificationSubscription;
+  static String? _listeningUserId;
+
   // ============================================================
   // LOCAL NOTIFICATION CACHE
   // ============================================================
@@ -311,5 +316,62 @@ class NotificationService {
     } catch (e) {
       debugPrint('Error clearing notifications: $e');
     }
+  }
+
+  static void startListeningToNotifications(String userId) {
+    if (userId.isEmpty) return;
+
+    if (_listeningUserId == userId && _notificationSubscription != null) {
+      return;
+    }
+
+    _notificationSubscription?.cancel();
+    _listeningUserId = userId;
+
+    _notificationSubscription = _notificationCollection(userId)
+        .orderBy('date', descending: true)
+        .snapshots()
+        .listen(
+          (snapshot) {
+            final updatedNotifications = snapshot.docs.map((doc) {
+              final data = doc.data();
+              final timestamp = data['date'];
+
+              return <String, dynamic>{
+                ...data,
+                'id': doc.id,
+                'date': timestamp is Timestamp
+                    ? timestamp.toDate()
+                    : DateTime.now(),
+              };
+            }).toList();
+
+            notifications.removeWhere((item) => item['userId'] == userId);
+            notifications.addAll(updatedNotifications);
+
+            notifications.sort((a, b) {
+              final aDate = a['date'];
+              final bDate = b['date'];
+
+              if (aDate is DateTime && bDate is DateTime) {
+                return bDate.compareTo(aDate);
+              }
+              return 0;
+            });
+
+            notificationNotifier.value++;
+          },
+          onError: (Object error) {
+            debugPrint('Error listening to notifications: $error');
+          },
+        );
+  }
+
+  static Future<void> stopListeningToNotifications(String userId) async {
+    if (_listeningUserId != userId) return;
+
+    await _notificationSubscription?.cancel();
+    _notificationSubscription = null;
+    _listeningUserId = null;
   }
 }

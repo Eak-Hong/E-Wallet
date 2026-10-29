@@ -112,8 +112,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _onNotificationChanged,
     );
 
+    NotificationService.startListeningToNotifications(
+      UserService.currentUserId,
+    );
+
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await NotificationService.loadNotifications(UserService.currentUserId);
       await TransactionService.loadTransactions(UserService.currentUserId);
 
       if (!mounted) return;
@@ -154,6 +157,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     NotificationService.notificationNotifier.removeListener(
       _onNotificationChanged,
     );
+
+    NotificationService.stopListeningToNotifications(UserService.currentUserId);
+
     super.dispose();
   }
 
