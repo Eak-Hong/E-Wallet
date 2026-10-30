@@ -2991,6 +2991,115 @@ class AppText {
         'Khmer': 'សំណើដកប្រាក់ចំនួន {amount} របស់អ្នកត្រូវបានបដិសេធ។',
         'Chinese': '您的 {amount} 提现申请已被拒绝。',
       },
+      'boss_access': {
+        'English': 'Boss Access',
+        'Khmer': 'សិទ្ធិជាថៅកែ',
+        'Chinese': '老板权限',
+      },
+
+      'request_boss_access': {
+        'English': 'Request Boss Access',
+        'Khmer': 'ស្នើសុំសិទ្ធិជាថៅកែ',
+        'Chinese': '申请老板权限',
+      },
+
+      'boss_access_description': {
+        'English': 'Request approval to create and manage your own business.',
+        'Khmer':
+            'ស្នើសុំការអនុម័តដើម្បីបង្កើត និងគ្រប់គ្រងអាជីវកម្មផ្ទាល់ខ្លួន។',
+        'Chinese': '申请批准，以创建和管理自己的企业。',
+      },
+
+      'boss_request_submitted': {
+        'English': 'Your Boss access request has been submitted.',
+        'Khmer': 'សំណើសុំសិទ្ធិជាថៅកែរបស់អ្នកត្រូវបានដាក់ស្នើ។',
+        'Chinese': '老板权限申请已提交。',
+      },
+
+      'boss_request_approved': {
+        'English': 'Your Boss access request has been approved.',
+        'Khmer': 'សំណើសុំសិទ្ធិជាថៅកែរបស់អ្នកត្រូវបានអនុម័ត។',
+        'Chinese': '老板权限申请已获批准。',
+      },
+
+      'boss_request_rejected': {
+        'English':
+            'Your Boss access request was rejected. You can submit another request.',
+        'Khmer':
+            'សំណើសុំសិទ្ធិជាថៅកែរបស់អ្នកត្រូវបានបដិសេធ។ អ្នកអាចដាក់ស្នើម្ដងទៀតបាន។',
+        'Chinese': '老板权限申请已被拒绝。您可以重新提交申请。',
+      },
+
+      'submit_request': {
+        'English': 'Submit Request',
+        'Khmer': 'ដាក់ស្នើសំណើ',
+        'Chinese': '提交申请',
+      },
+
+      'manage_staff': {
+        'English': 'Manage Staff',
+        'Khmer': 'គ្រប់គ្រងបុគ្គលិក',
+        'Chinese': '管理员工',
+      },
+      'add_staff': {
+        'English': 'Add Staff',
+        'Khmer': 'បន្ថែមបុគ្គលិក',
+        'Chinese': '添加员工',
+      },
+      'staff_members': {
+        'English': 'Staff Members',
+        'Khmer': 'សមាជិកបុគ្គលិក',
+        'Chinese': '员工名单',
+      },
+      'staff_name': {
+        'English': 'Staff Name',
+        'Khmer': 'ឈ្មោះបុគ្គលិក',
+        'Chinese': '员工姓名',
+      },
+      'staff_email': {
+        'English': 'Staff Email',
+        'Khmer': 'អ៊ីមែលបុគ្គលិក',
+        'Chinese': '员工邮箱',
+      },
+      'enter_staff_name': {
+        'English': 'Please enter staff name.',
+        'Khmer': 'សូមបញ្ចូលឈ្មោះបុគ្គលិក។',
+        'Chinese': '请输入员工姓名。',
+      },
+      'enter_staff_email': {
+        'English': 'Please enter staff email.',
+        'Khmer': 'សូមបញ្ចូលអ៊ីមែលបុគ្គលិក។',
+        'Chinese': '请输入员工邮箱。',
+      },
+      'staff_added_successfully': {
+        'English': 'Staff account created successfully.',
+        'Khmer': 'បានបង្កើតគណនីបុគ្គលិកដោយជោគជ័យ។',
+        'Chinese': '员工账户创建成功。',
+      },
+      'no_staff_members': {
+        'English': 'No staff members yet.',
+        'Khmer': 'មិនទាន់មានបុគ្គលិកនៅឡើយទេ។',
+        'Chinese': '目前还没有员工。',
+      },
+      'send_password_setup_email': {
+        'English': 'Send Password Setup Email',
+        'Khmer': 'ផ្ញើអ៊ីមែលកំណត់ពាក្យសម្ងាត់',
+        'Chinese': '发送密码设置邮件',
+      },
+      'staff_email_sent': {
+        'English': 'Password setup email sent successfully.',
+        'Khmer': 'បានផ្ញើអ៊ីមែលកំណត់ពាក្យសម្ងាត់ដោយជោគជ័យ។',
+        'Chinese': '密码设置邮件已成功发送。',
+      },
+      'staff_status': {
+        'English': 'Status',
+        'Khmer': 'ស្ថានភាព',
+        'Chinese': '状态',
+      },
+      'active': {
+        'English': 'Active', 
+        'Khmer': 'សកម្ម', 
+        'Chinese': '启用'},
     };
 
     return translations[key]?[language] ?? translations[key]?['English'] ?? key;

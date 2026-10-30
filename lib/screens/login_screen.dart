@@ -20,6 +20,7 @@ import '../services/settings_service.dart';
 import '../services/language_service.dart';
 import '../services/app_text.dart';
 import '../app_navigator.dart';
+import 'staff_dashboard_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -393,14 +394,24 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
 
       final bool isAdmin = await AdminService.isCurrentUserAdmin();
+      final String role = (data['role'] ?? '').toString().trim().toLowerCase();
 
       if (!mounted) return;
 
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) =>
-              isAdmin ? const AdminDashboardScreen() : const DashboardScreen(),
+          builder: (_) {
+            if (isAdmin) {
+              return const AdminDashboardScreen();
+            }
+
+            if (role == 'staff') {
+              return const StaffDashboardScreen();
+            }
+
+            return const DashboardScreen();
+          },
         ),
       );
     }

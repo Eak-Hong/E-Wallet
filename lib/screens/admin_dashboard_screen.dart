@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:onesignal_flutter/onesignal_flutter.dart';
 
 import '../services/onesignal_web_service.dart';
+import 'boss_requests_screen.dart';
 
 const Color _navy = Color(0xFF20134D);
 const Color _purple = Color(0xFF7047EB);
@@ -60,6 +61,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       Color(0xFFEF4444),
     ),
     _AdminMenuItem('Settings', Icons.settings_rounded, Color(0xFF64748B)),
+    _AdminMenuItem(
+      'Boss Requests',
+      Icons.business_center_rounded,
+      Color(0xFFFFC857),
+    ),
   ];
 
   @override
@@ -695,6 +701,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     ? const UtilityBillManagementScreen()
                     : _selectedIndex == 5
                     ? const FraudDetectionScreen()
+                    : _selectedIndex == 10
+                    ? const BossRequestsScreen()
                     : _buildPlaceholder(selectedItem),
               ),
             ],

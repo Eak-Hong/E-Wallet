@@ -2069,3 +2069,440 @@ exports.utilityBillsApi = onRequest(
 );
 
 
+// ============================================================
+// CREATE BUSINESS
+// ============================================================
+
+exports.createBusiness = onRequest(
+    {maxInstances: 5},
+    async (req, res) => {
+      if (handleOtpMethod(req, res)) {
+        return;
+      }
+
+      try {
+        // Verify the signed-in user.
+        const user = await requireOtpUser(req);
+
+        const requestBody = req.body || {};
+
+        const businessName =
+          typeof requestBody.businessName === "string" ?
+            requestBody.businessName.trim() :
+            "";
+
+        if (
+          businessName.length < 2 ||
+          businessName.length > 100
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Business name must be 2 to 100 characters.",
+          });
+        }
+
+        const db = admin.firestore();
+
+        // Use the Boss UID as the business ID.
+        // This enforces one business per Boss account.
+        const businessId = user.uid;
+
+        const businessRef = db.collection("businesses").doc(businessId);
+        const businessWalletRef =
+          db.collection("businessWallets").doc(businessId);
+        const approvalRef = db.collection("bossApprovals").doc(user.uid);
+
+        const result = await db.runTransaction(async (tx) => {
+          const approvalDoc = await tx.get(approvalRef);
+          const existingBusiness = await tx.get(businessRef);
+          const existingBusinessWallet = await tx.get(businessWalletRef);
+
+          if (
+            !approvalDoc.exists ||
+              approvalDoc.data().status !== "approved"
+          ) {
+            return "NOT_APPROVED";
+          }
+
+          if (existingBusiness.exists || existingBusinessWallet.exists) {
+            return "ALREADY_EXISTS";
+          }
+
+
+          tx.create(businessRef, {
+            businessId: businessId,
+            businessName: businessName,
+            ownerId: user.uid,
+            ownerEmail: user.email,
+            status: "active",
+            currency: "USD",
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+
+          tx.create(businessWalletRef, {
+            businessId: businessId,
+            ownerId: user.uid,
+            balance: 0,
+            currency: "USD",
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+
+          return "CREATED";
+        });
+
+        if (result === "NOT_APPROVED") {
+          return res.status(403).json({
+            success: false,
+            message: "Admin approval is required before creating a business.",
+          });
+        }
+
+        if (result === "ALREADY_EXISTS") {
+          return res.status(409).json({
+            success: false,
+            message: "This account already has a business.",
+          });
+        }
+
+        return res.status(201).json({
+          success: true,
+          message: "Business created successfully.",
+          businessId: businessId,
+          businessName: businessName,
+        });
+      } catch (error) {
+        if (
+          error.message === "UNAUTHENTICATED" ||
+          error.message === "INVALID_ACCOUNT" ||
+          error.code === "auth/argument-error" ||
+          error.code === "auth/id-token-expired" ||
+          error.code === "auth/invalid-id-token" ||
+          error.code === "auth/user-disabled"
+        ) {
+          return res.status(401).json({
+            success: false,
+            message: "Authentication required.",
+          });
+        }
+
+        console.error("Create business failed:", error.message);
+
+        return res.status(500).json({
+          success: false,
+          message: "Unable to create business.",
+        });
+      }
+    },
+);
+
+// ============================================================
+// GET MY BUSINESS
+// ============================================================
+
+exports.getMyBusiness = onRequest(
+    {maxInstances: 5},
+    async (req, res) => {
+      if (handleOtpMethod(req, res)) {
+        return;
+      }
+
+      try {
+        const user = await requireOtpUser(req);
+        const db = admin.firestore();
+
+        const businessDoc = await db
+            .collection("businesses")
+            .doc(user.uid)
+            .get();
+
+        if (!businessDoc.exists) {
+          return res.status(200).json({
+            success: true,
+            exists: false,
+          });
+        }
+
+        const business = businessDoc.data();
+
+        return res.status(200).json({
+          success: true,
+          exists: true,
+          businessId: business.businessId,
+          businessName: business.businessName,
+          status: business.status,
+        });
+      } catch (error) {
+        if (
+          error.message === "UNAUTHENTICATED" ||
+              error.message === "INVALID_ACCOUNT" ||
+              error.code === "auth/argument-error" ||
+              error.code === "auth/id-token-expired" ||
+              error.code === "auth/invalid-id-token" ||
+              error.code === "auth/user-disabled"
+        ) {
+          return res.status(401).json({
+            success: false,
+            message: "Authentication required.",
+          });
+        }
+
+        console.error("Get my business failed:", error.message);
+
+        return res.status(500).json({
+          success: false,
+          message: "Unable to retrieve business information.",
+        });
+      }
+    },
+);
+
+
+// ============================================================
+// REQUEST BOSS ACCESS
+// ============================================================
+
+exports.requestBossAccess = onRequest(
+    {maxInstances: 5},
+    async (req, res) => {
+      if (handleOtpMethod(req, res)) {
+        return;
+      }
+
+      try {
+        const user = await requireOtpUser(req);
+        const db = admin.firestore();
+
+        const requestRef = db.collection("bossRequests").doc(user.uid);
+        const approvalRef = db.collection("bossApprovals").doc(user.uid);
+        const businessRef = db.collection("businesses").doc(user.uid);
+
+        const result = await db.runTransaction(async (tx) => {
+          const requestDoc = await tx.get(requestRef);
+          const approvalDoc = await tx.get(approvalRef);
+          const businessDoc = await tx.get(businessRef);
+
+          if (approvalDoc.exists || businessDoc.exists) {
+            return "ALREADY_APPROVED";
+          }
+
+          if (
+            requestDoc.exists &&
+            requestDoc.data().status === "pending"
+          ) {
+            return "ALREADY_PENDING";
+          }
+
+          tx.set(requestRef, {
+            userId: user.uid,
+            email: user.email,
+            status: "pending",
+            requestedAt: admin.firestore.FieldValue.serverTimestamp(),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            reviewedAt: null,
+            reviewedBy: null,
+            reviewNotes: "",
+          });
+
+          return "SUBMITTED";
+        });
+
+        if (result === "ALREADY_APPROVED") {
+          return res.status(409).json({
+            success: false,
+            message: "This account already has Boss access or a business.",
+          });
+        }
+
+        if (result === "ALREADY_PENDING") {
+          return res.status(409).json({
+            success: false,
+            message: "Your Boss access request is already pending.",
+          });
+        }
+
+        return res.status(201).json({
+          success: true,
+          message: "Boss access request submitted successfully.",
+          status: "pending",
+        });
+      } catch (error) {
+        if (isOtpAuthError(error)) {
+          return res.status(401).json({
+            success: false,
+            message: "Authentication required.",
+          });
+        }
+
+        console.error("Boss access request failed:", error.message);
+
+        return res.status(500).json({
+          success: false,
+          message: "Unable to submit Boss access request.",
+        });
+      }
+    },
+);
+
+
+// ============================================================
+// REVIEW BOSS ACCESS REQUEST
+// ============================================================
+
+exports.reviewBossRequest = onRequest(
+    {maxInstances: 5},
+    async (req, res) => {
+      if (handleOtpMethod(req, res)) {
+        return;
+      }
+
+      try {
+        const reviewer = await requireAdminUser(req);
+        const body = req.body || {};
+
+        const requestId = body.requestId;
+        const decision = body.decision;
+        const reviewNotes = body.reviewNotes === undefined ?
+            "" :
+            body.reviewNotes;
+
+        if (
+          typeof requestId !== "string" ||
+          requestId.trim().length < 1 ||
+          requestId.length > 200 ||
+          requestId.includes("/")
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid Boss request ID.",
+          });
+        }
+
+        if (!["approved", "rejected"].includes(decision)) {
+          return res.status(400).json({
+            success: false,
+            message: "Decision must be approved or rejected.",
+          });
+        }
+
+        if (
+          typeof reviewNotes !== "string" ||
+          reviewNotes.length > 2000
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Review notes must be at most 2,000 characters.",
+          });
+        }
+
+        const db = admin.firestore();
+        const requestRef = db.collection("bossRequests").doc(requestId);
+        const approvalRef = db.collection("bossApprovals").doc(requestId);
+        const businessRef = db.collection("businesses").doc(requestId);
+
+        const result = await db.runTransaction(async (tx) => {
+          const requestDoc = await tx.get(requestRef);
+          const approvalDoc = await tx.get(approvalRef);
+          const businessDoc = await tx.get(businessRef);
+
+          if (!requestDoc.exists) {
+            return "NOT_FOUND";
+          }
+
+          if (requestDoc.data().status !== "pending") {
+            return "NOT_PENDING";
+          }
+
+          if (decision === "approved" && businessDoc.exists) {
+            return "BUSINESS_EXISTS";
+          }
+
+          tx.update(requestRef, {
+            status: decision,
+            reviewedBy: {
+              uid: reviewer.uid,
+              email: reviewer.email,
+            },
+            reviewedAt: admin.firestore.FieldValue.serverTimestamp(),
+            reviewNotes: reviewNotes.trim(),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+
+          if (decision === "approved") {
+            tx.set(approvalRef, {
+              userId: requestId,
+              status: "approved",
+              approvedBy: {
+                uid: reviewer.uid,
+                email: reviewer.email,
+              },
+              approvedAt: admin.firestore.FieldValue.serverTimestamp(),
+            });
+          } else if (approvalDoc.exists) {
+            tx.delete(approvalRef);
+          }
+
+          return "SAVED";
+        });
+
+        if (result === "NOT_FOUND") {
+          return res.status(404).json({
+            success: false,
+            message: "Boss access request not found.",
+          });
+        }
+
+        if (result === "NOT_PENDING") {
+          return res.status(409).json({
+            success: false,
+            message: "This request has already been reviewed.",
+          });
+        }
+
+        if (result === "BUSINESS_EXISTS") {
+          return res.status(409).json({
+            success: false,
+            message: "This account already has a business.",
+          });
+        }
+
+        return res.status(200).json({
+          success: true,
+          message: "Boss access request reviewed successfully.",
+          requestId: requestId,
+          status: decision,
+        });
+      } catch (error) {
+        if (isOtpAuthError(error)) {
+          return res.status(401).json({
+            success: false,
+            message: "Authentication required.",
+          });
+        }
+
+        if (error.message === "ADMIN_REQUIRED") {
+          return res.status(403).json({
+            success: false,
+            message: "Admin access required.",
+          });
+        }
+
+        if (error.message === "INVALID_ACCOUNT") {
+          return res.status(403).json({
+            success: false,
+            message: "This account cannot access the admin API.",
+          });
+        }
+
+        console.error("reviewBossRequest failed:", error);
+
+        return res.status(500).json({
+          success: false,
+          message: "Unable to review Boss access request.",
+        });
+      }
+    },
+);
+
+

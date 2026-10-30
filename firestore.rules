@@ -132,6 +132,21 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+        // ============================================================
+        // BOSS ACCESS REQUESTS
+        // ============================================================
+
+        match /bossRequests/{requestId} {
+          allow read: if request.auth != null
+                      && (
+                        request.auth.token.admin == true
+                        || request.auth.uid == requestId
+                      );
+
+          // Requests are managed only by Cloud Functions.
+          allow create, update, delete: if false;
+        }
+
 
   }
 }

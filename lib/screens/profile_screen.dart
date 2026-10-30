@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-
+import '../services/boss_request_service.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -12,8 +12,8 @@ import '../services/user_service.dart';
 import '../services/language_service.dart';
 import '../services/app_text.dart';
 import '../services/profile_photo_service.dart';
-
-
+import 'create_business_screen.dart';
+import 'staff_management_screen.dart';
 // ============================================================================
 // PROFILE SCREEN
 // ============================================================================
@@ -37,6 +37,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _savingName = false;
   bool _savingPhone = false;
   bool _changingEmail = false;
+  bool _submittingBossRequest = false;
+  late Future<Map<String, dynamic>> _businessStatusFuture;
 
   late TextEditingController _nameController;
   late TextEditingController _phoneController;
@@ -82,9 +84,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
 
-    _nameController = TextEditingController(
-      text: UserService.currentUserName,
-    );
+    _nameController = TextEditingController(text: UserService.currentUserName);
 
     _phoneController = TextEditingController(
       text: UserService.currentUserPhone,
@@ -92,6 +92,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     _loadCurrentAccount();
     _loadProfilePhoto();
+    _businessStatusFuture = BossRequestService.getMyBusiness();
   }
 
   // ============================================================
@@ -116,29 +117,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (userId.isEmpty) return;
 
     try {
-      User? firebaseUser =
-          FirebaseAuth.instance.currentUser;
+      User? firebaseUser = FirebaseAuth.instance.currentUser;
 
       if (firebaseUser == null) return;
 
       await firebaseUser.reload();
 
-      firebaseUser =
-          FirebaseAuth.instance.currentUser;
+      firebaseUser = FirebaseAuth.instance.currentUser;
 
       if (firebaseUser == null) return;
 
-      final authEmail =
-          firebaseUser.email?.trim();
+      final authEmail = firebaseUser.email?.trim();
 
       if (authEmail == null || authEmail.isEmpty) {
         return;
       }
 
-      final docRef =
-          FirebaseFirestore.instance
-              .collection('users')
-              .doc(userId);
+      final docRef = FirebaseFirestore.instance.collection('users').doc(userId);
 
       final doc = await docRef.get();
 
@@ -146,41 +141,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       final data = doc.data();
 
-      final firestoreEmail =
-          data?['email']
-                  ?.toString()
-                  .trim() ??
-              '';
+      final firestoreEmail = data?['email']?.toString().trim() ?? '';
 
-      if (firestoreEmail.toLowerCase() !=
-          authEmail.toLowerCase()) {
-        await docRef.update({
-          'email': authEmail,
-        });
+      if (firestoreEmail.toLowerCase() != authEmail.toLowerCase()) {
+        await docRef.update({'email': authEmail});
 
-        debugPrint(
-          '================================',
-        );
-        debugPrint(
-          'EMAIL SYNC SUCCESSFUL',
-        );
-        debugPrint(
-          'AUTH EMAIL: $authEmail',
-        );
-        debugPrint(
-          'FIRESTORE EMAIL UPDATED',
-        );
-        debugPrint(
-          '================================',
-        );
+        debugPrint('================================');
+        debugPrint('EMAIL SYNC SUCCESSFUL');
+        debugPrint('AUTH EMAIL: $authEmail');
+        debugPrint('FIRESTORE EMAIL UPDATED');
+        debugPrint('================================');
       }
 
-      UserService.currentUserEmail =
-          authEmail;
+      UserService.currentUserEmail = authEmail;
     } catch (e) {
-      debugPrint(
-        'Error syncing Auth email to Firestore: $e',
-      );
+      debugPrint('Error syncing Auth email to Firestore: $e');
     }
   }
 
@@ -189,19 +164,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // ============================================================
 
   Future<void> _loadCurrentAccount() async {
-    final userId =
-        UserService.currentUserId;
+    final userId = UserService.currentUserId;
 
     if (userId.isEmpty) return;
 
     try {
       await _syncAuthEmailToFirestore();
 
-      final doc =
-          await FirebaseFirestore.instance
-              .collection('users')
-              .doc(userId)
-              .get();
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userId)
+          .get();
 
       if (!mounted) return;
 
@@ -211,30 +184,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
         setState(() {
           currentAccount = data;
 
-          final name =
-              data?['fullName']
-                      ?.toString() ??
-                  '';
+          final name = data?['fullName']?.toString() ?? '';
 
-          final phone =
-              data?['phone']
-                      ?.toString() ??
-                  '';
+          final phone = data?['phone']?.toString() ?? '';
 
           _nameController.text = name;
           _phoneController.text = phone;
         });
 
-        UserService.currentUserName =
-            data?['fullName']?.toString() ?? '';
+        UserService.currentUserName = data?['fullName']?.toString() ?? '';
 
-        UserService.currentUserPhone =
-            data?['phone']?.toString() ?? '';
+        UserService.currentUserPhone = data?['phone']?.toString() ?? '';
       }
     } catch (e) {
-      debugPrint(
-        'Error loading account: $e',
-      );
+      debugPrint('Error loading account: $e');
     }
   }
 
@@ -243,16 +206,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // ============================================================
 
   Future<void> _loadProfilePhoto() async {
-    final userId =
-        UserService.currentUserId;
+    final userId = UserService.currentUserId;
 
     if (userId.isEmpty) return;
 
     try {
-      final path =
-          await ProfilePhotoService.getPhotoPath(
-        userId,
-      );
+      final path = await ProfilePhotoService.getPhotoPath(userId);
 
       if (!mounted) return;
 
@@ -260,9 +219,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         profilePhotoPath = path;
       });
     } catch (e) {
-      debugPrint(
-        'Error loading profile photo: $e',
-      );
+      debugPrint('Error loading profile photo: $e');
     }
   }
 
@@ -270,66 +227,51 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // PICK PROFILE PHOTO
   // ============================================================
 
-      Future<void> _pickProfilePhoto(
-      ImageSource source,
-      ) async {
-      try {
-        final XFile? image =
-            await _picker.pickImage(
-              source: source,
-              maxWidth: 500,
-              maxHeight: 500,
-              imageQuality: 70,
-            );
+  Future<void> _pickProfilePhoto(ImageSource source) async {
+    try {
+      final XFile? image = await _picker.pickImage(
+        source: source,
+        maxWidth: 500,
+        maxHeight: 500,
+        imageQuality: 70,
+      );
 
-        if (image == null) return;
+      if (image == null) return;
 
-        final userId =
-            UserService.currentUserId;
+      final userId = UserService.currentUserId;
 
-        if (userId.isEmpty) return;
+      if (userId.isEmpty) return;
 
-        final String photoData =
-            await ProfilePhotoService.savePhoto(
-          userId,
-          image,
-        );
+      final String photoData = await ProfilePhotoService.savePhoto(
+        userId,
+        image,
+      );
 
-        if (!mounted) return;
+      if (!mounted) return;
 
-        setState(() {
-          profilePhotoPath = photoData;
-        });
-      } catch (e) {
-        debugPrint(
-          'PROFILE PHOTO ERROR: $e',
-        );
+      setState(() {
+        profilePhotoPath = photoData;
+      });
+    } catch (e) {
+      debugPrint('PROFILE PHOTO ERROR: $e');
 
-        if (!mounted) return;
+      if (!mounted) return;
 
-        _showMessage(
-          AppText.get(
-            'unable_to_select_photo',
-          ),
-          error: true,
-        );
-      }
+      _showMessage(AppText.get('unable_to_select_photo'), error: true);
     }
+  }
 
   // ============================================================
   // REMOVE PROFILE PHOTO
   // ============================================================
 
   Future<void> _removeProfilePhoto() async {
-    final userId =
-        UserService.currentUserId;
+    final userId = UserService.currentUserId;
 
     if (userId.isEmpty) return;
 
     try {
-      await ProfilePhotoService.removePhoto(
-        userId,
-      );
+      await ProfilePhotoService.removePhoto(userId);
 
       if (!mounted) return;
 
@@ -337,9 +279,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         profilePhotoPath = null;
       });
     } catch (e) {
-      debugPrint(
-        'Error removing profile photo: $e',
-      );
+      debugPrint('Error removing profile photo: $e');
     }
   }
 
@@ -348,78 +288,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // ============================================================
 
   void _showPhotoOptions() {
-    final language =
-        LanguageService
-            .languageNotifier
-            .value;
+    final language = LanguageService.languageNotifier.value;
 
     showModalBottomSheet(
       context: context,
-      backgroundColor:
-          Theme.of(context)
-              .colorScheme
-              .surface,
-      shape:
-          const RoundedRectangleBorder(
-        borderRadius:
-            BorderRadius.vertical(
-          top: Radius.circular(24),
-        ),
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (context) {
         return SafeArea(
           child: Padding(
-            padding:
-                const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(20),
             child: Column(
-              mainAxisSize:
-                  MainAxisSize.min,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  AppText.get(
-                    'profile_photo',
-                  ),
+                  AppText.get('profile_photo'),
                   style: appFont(
                     language,
                     fontSize: 20,
-                    fontWeight:
-                        FontWeight.bold,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
 
                 const SizedBox(height: 20),
 
                 ListTile(
-                  leading: const Icon(
-                    Icons.photo_library_outlined,
-                  ),
-                  title: Text(
-                    AppText.get('gallery'),
-                    style: appFont(language),
-                  ),
+                  leading: const Icon(Icons.photo_library_outlined),
+                  title: Text(AppText.get('gallery'), style: appFont(language)),
                   onTap: () {
                     Navigator.pop(context);
 
-                    _pickProfilePhoto(
-                      ImageSource.gallery,
-                    );
+                    _pickProfilePhoto(ImageSource.gallery);
                   },
                 ),
 
                 ListTile(
-                  leading: const Icon(
-                    Icons.camera_alt_outlined,
-                  ),
-                  title: Text(
-                    AppText.get('camera'),
-                    style: appFont(language),
-                  ),
+                  leading: const Icon(Icons.camera_alt_outlined),
+                  title: Text(AppText.get('camera'), style: appFont(language)),
                   onTap: () {
                     Navigator.pop(context);
 
-                    _pickProfilePhoto(
-                      ImageSource.camera,
-                    );
+                    _pickProfilePhoto(ImageSource.camera);
                   },
                 ),
 
@@ -431,10 +342,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     title: Text(
                       AppText.get('remove_photo'),
-                      style: appFont(
-                        language,
-                        color: Colors.red,
-                      ),
+                      style: appFont(language, color: Colors.red),
                     ),
                     onTap: () {
                       Navigator.pop(context);
@@ -454,37 +362,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // SHOW MESSAGE
   // ============================================================
 
-  void _showMessage(
-    String message, {
-    bool error = false,
-  }) {
+  void _showMessage(String message, {bool error = false}) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context)
-        .hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
 
-    ScaffoldMessenger.of(context)
-        .showSnackBar(
+    ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        behavior:
-            SnackBarBehavior.floating,
-        margin:
-            const EdgeInsets.all(16),
-        backgroundColor:
-            error
-                ? Colors.red.shade600
-                : null,
-        shape:
-            RoundedRectangleBorder(
-          borderRadius:
-              BorderRadius.circular(14),
-        ),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.all(16),
+        backgroundColor: error ? Colors.red.shade600 : null,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         content: Text(
           message,
           style: appFont(
-            LanguageService
-                .languageNotifier
-                .value,
+            LanguageService.languageNotifier.value,
             color: Colors.white,
           ),
         ),
@@ -497,25 +389,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // ============================================================
 
   Future<void> _saveName() async {
-    final name =
-        _nameController.text.trim();
+    final name = _nameController.text.trim();
 
     if (name.isEmpty) {
-      _showMessage(
-        AppText.get('enter_full_name'),
-        error: true,
-      );
+      _showMessage(AppText.get('enter_full_name'), error: true);
       return;
     }
 
-    final userId =
-        UserService.currentUserId;
+    final userId = UserService.currentUserId;
 
     if (userId.isEmpty) {
-      _showMessage(
-        AppText.get('account_not_found'),
-        error: true,
-      );
+      _showMessage(AppText.get('account_not_found'), error: true);
       return;
     }
 
@@ -524,10 +408,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
 
     try {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .update({
+      await FirebaseFirestore.instance.collection('users').doc(userId).update({
         'fullName': name,
       });
 
@@ -540,9 +421,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _editingName = false;
       });
 
-      _showMessage(
-        AppText.get('profile_updated'),
-      );
+      _showMessage(AppText.get('profile_updated'));
     } catch (e) {
       if (!mounted) return;
 
@@ -550,14 +429,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _savingName = false;
       });
 
-      debugPrint(
-        'ERROR SAVING NAME: $e',
-      );
+      debugPrint('ERROR SAVING NAME: $e');
 
-      _showMessage(
-        AppText.get('profile_update_failed'),
-        error: true,
-      );
+      _showMessage(AppText.get('profile_update_failed'), error: true);
     }
   }
 
@@ -566,17 +440,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // ============================================================
 
   Future<void> _savePhone() async {
-    final phone =
-        _phoneController.text.trim();
+    final phone = _phoneController.text.trim();
 
-    final userId =
-        UserService.currentUserId;
+    final userId = UserService.currentUserId;
 
     if (userId.isEmpty) {
-      _showMessage(
-        AppText.get('account_not_found'),
-        error: true,
-      );
+      _showMessage(AppText.get('account_not_found'), error: true);
       return;
     }
 
@@ -585,10 +454,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
 
     try {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .update({
+      await FirebaseFirestore.instance.collection('users').doc(userId).update({
         'phone': phone,
       });
 
@@ -601,9 +467,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _editingPhone = false;
       });
 
-      _showMessage(
-        AppText.get('profile_updated'),
-      );
+      _showMessage(AppText.get('profile_updated'));
     } catch (e) {
       if (!mounted) return;
 
@@ -611,14 +475,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _savingPhone = false;
       });
 
-      debugPrint(
-        'ERROR SAVING PHONE: $e',
-      );
+      debugPrint('ERROR SAVING PHONE: $e');
 
-      _showMessage(
-        AppText.get('profile_update_failed'),
-        error: true,
-      );
+      _showMessage(AppText.get('profile_update_failed'), error: true);
     }
   }
 
@@ -627,8 +486,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // ============================================================
 
   void _cancelNameEdit() {
-    _nameController.text =
-        UserService.currentUserName;
+    _nameController.text = UserService.currentUserName;
 
     setState(() {
       _editingName = false;
@@ -640,8 +498,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // ============================================================
 
   void _cancelPhoneEdit() {
-    _phoneController.text =
-        UserService.currentUserPhone;
+    _phoneController.text = UserService.currentUserPhone;
 
     setState(() {
       _editingPhone = false;
@@ -656,222 +513,182 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // CHANGE EMAIL
   // ============================================================
 
-      Future<void> _changeEmail() async {
-        if (_changingEmail) return;
+  Future<void> _changeEmail() async {
+    if (_changingEmail) return;
 
-        User? firebaseUser =
-            FirebaseAuth.instance.currentUser;
+    User? firebaseUser = FirebaseAuth.instance.currentUser;
 
-        if (firebaseUser == null) {
-          _showMessage(
-            AppText.get('account_not_found'),
-            error: true,
-          );
+    if (firebaseUser == null) {
+      _showMessage(AppText.get('account_not_found'), error: true);
+      return;
+    }
+
+    try {
+      // ============================================================
+      // RELOAD USER
+      // ============================================================
+
+      await firebaseUser.reload();
+
+      firebaseUser = FirebaseAuth.instance.currentUser;
+
+      if (firebaseUser == null) {
+        _showMessage(AppText.get('account_not_found'), error: true);
+        return;
+      }
+
+      final currentEmail = firebaseUser.email?.trim() ?? '';
+
+      if (currentEmail.isEmpty) {
+        _showMessage(AppText.get('account_email_not_found'), error: true);
+        return;
+      }
+
+      // ============================================================
+      // VERIFY CURRENT PASSWORD
+      // ============================================================
+
+      if (!mounted) {
+        return;
+      }
+
+      final bool? passwordVerified = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => const VerifyPasswordScreen()),
+      );
+
+      if (!mounted || passwordVerified != true) {
+        return;
+      }
+
+      // ============================================================
+      // OPEN CHANGE EMAIL PAGE
+      // ============================================================
+
+      final String? newEmail = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          builder: (_) => ChangeEmailScreen(currentEmail: currentEmail),
+        ),
+      );
+
+      if (!mounted || newEmail == null || newEmail.isEmpty) {
+        return;
+      }
+
+      // ============================================================
+      // CHECK FIRESTORE DUPLICATE
+      // ============================================================
+
+      final usersSnapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .get();
+
+      for (final doc in usersSnapshot.docs) {
+        if (doc.id == UserService.currentUserId) {
+          continue;
+        }
+
+        final storedEmail =
+            doc.data()['email']?.toString().trim().toLowerCase() ?? '';
+
+        if (storedEmail == newEmail.toLowerCase()) {
+          _showMessage(AppText.get('email_already_in_use'), error: true);
           return;
         }
-
-        try {
-          // ============================================================
-          // RELOAD USER
-          // ============================================================
-
-          await firebaseUser.reload();
-
-          firebaseUser =
-              FirebaseAuth.instance.currentUser;
-
-          if (firebaseUser == null) {
-            _showMessage(
-              AppText.get('account_not_found'),
-              error: true,
-            );
-            return;
-          }
-
-          final currentEmail =
-              firebaseUser.email?.trim() ?? '';
-
-          if (currentEmail.isEmpty) {
-            _showMessage(
-              AppText.get(
-                'account_email_not_found',
-              ),
-              error: true,
-            );
-            return;
-          }
-
-          // ============================================================
-          // VERIFY CURRENT PASSWORD
-          // ============================================================
-
-            if (!mounted) {
-              return;
-            }
-
-            final bool? passwordVerified =
-                await Navigator.of(context).push<bool>(
-              MaterialPageRoute(
-                builder: (_) =>
-                    const VerifyPasswordScreen(),
-              ),
-            );
-
-            if (!mounted ||
-                passwordVerified != true) {
-              return;
-            }
-
-          // ============================================================
-          // OPEN CHANGE EMAIL PAGE
-          // ============================================================
-
-          final String? newEmail =
-              await Navigator.of(context).push<String>(
-            MaterialPageRoute(
-              builder: (_) =>
-                  ChangeEmailScreen(
-                currentEmail: currentEmail,
-              ),
-            ),
-          );
-
-          if (!mounted ||
-              newEmail == null ||
-              newEmail.isEmpty) {
-            return;
-          }
-
-          // ============================================================
-          // CHECK FIRESTORE DUPLICATE
-          // ============================================================
-
-          final usersSnapshot =
-              await FirebaseFirestore.instance
-                  .collection('users')
-                  .get();
-
-          for (final doc
-              in usersSnapshot.docs) {
-            if (doc.id ==
-                UserService.currentUserId) {
-              continue;
-            }
-
-            final storedEmail =
-                doc.data()['email']
-                        ?.toString()
-                        .trim()
-                        .toLowerCase() ??
-                    '';
-
-            if (storedEmail ==
-                newEmail.toLowerCase()) {
-              _showMessage(
-                AppText.get(
-                  'email_already_in_use',
-                ),
-                error: true,
-              );
-              return;
-            }
-          }
-
-          // ============================================================
-          // SEND VERIFICATION EMAIL
-          // ============================================================
-
-          if (!mounted) return;
-
-          setState(() {
-            _changingEmail = true;
-          });
-
-          await firebaseUser
-              .verifyBeforeUpdateEmail(
-            newEmail,
-          );
-
-          if (!mounted) return;
-
-          setState(() {
-            _changingEmail = false;
-          });
-
-          _showMessage(
-            AppText.get(
-              'verification_email_sent',
-            ),
-          );
-        } on FirebaseAuthException catch (e) {
-          if (!mounted) return;
-
-          setState(() {
-            _changingEmail = false;
-          });
-
-          debugPrint(
-            'CHANGE EMAIL ERROR: ${e.code}',
-          );
-
-          String message;
-
-          switch (e.code) {
-            case 'email-already-in-use':
-              message = AppText.get(
-                'email_already_in_use',
-              );
-              break;
-
-            case 'invalid-email':
-              message = AppText.get(
-                'invalid_email',
-              );
-              break;
-
-            case 'requires-recent-login':
-              message = AppText.get(
-                'login_again_before_change_email',
-              );
-              break;
-
-            case 'operation-not-allowed':
-              message = AppText.get(
-                'email_change_not_allowed',
-              );
-              break;
-
-            default:
-              message =
-                  e.message ??
-          AppText.get(
-            'unable_to_update_email',
-          );
-          }
-
-          _showMessage(
-            message,
-            error: true,
-          );
-        } catch (e) {
-          if (!mounted) return;
-
-          setState(() {
-            _changingEmail = false;
-          });
-
-          debugPrint(
-            'CHANGE EMAIL UNKNOWN ERROR: $e',
-          );
-
-          _showMessage(
-              AppText.get(
-                    'unable_to_update_email',
-                  ),
-            error: true,
-          );
-        }
       }
+
+      // ============================================================
+      // SEND VERIFICATION EMAIL
+      // ============================================================
+
+      if (!mounted) return;
+
+      setState(() {
+        _changingEmail = true;
+      });
+
+      await firebaseUser.verifyBeforeUpdateEmail(newEmail);
+
+      if (!mounted) return;
+
+      setState(() {
+        _changingEmail = false;
+      });
+
+      _showMessage(AppText.get('verification_email_sent'));
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _changingEmail = false;
+      });
+
+      debugPrint('CHANGE EMAIL ERROR: ${e.code}');
+
+      String message;
+
+      switch (e.code) {
+        case 'email-already-in-use':
+          message = AppText.get('email_already_in_use');
+          break;
+
+        case 'invalid-email':
+          message = AppText.get('invalid_email');
+          break;
+
+        case 'requires-recent-login':
+          message = AppText.get('login_again_before_change_email');
+          break;
+
+        case 'operation-not-allowed':
+          message = AppText.get('email_change_not_allowed');
+          break;
+
+        default:
+          message = e.message ?? AppText.get('unable_to_update_email');
+      }
+
+      _showMessage(message, error: true);
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _changingEmail = false;
+      });
+
+      debugPrint('CHANGE EMAIL UNKNOWN ERROR: $e');
+
+      _showMessage(AppText.get('unable_to_update_email'), error: true);
+    }
+  }
+
+  // ============================================================
+  // SUBMIT BOSS ACCESS REQUEST
+  // ============================================================
+
+  Future<void> _submitBossRequest() async {
+    if (_submittingBossRequest) return;
+
+    setState(() {
+      _submittingBossRequest = true;
+    });
+
+    try {
+      await BossRequestService.submitBossRequest();
+
+      _showMessage(AppText.get('boss_request_submitted'));
+    } catch (error) {
+      _showMessage(
+        error.toString().replaceFirst('Exception: ', ''),
+        error: true,
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _submittingBossRequest = false;
+        });
+      }
+    }
+  }
 
   // ============================================================
   // BUILD
@@ -880,54 +697,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String>(
-      valueListenable:
-          LanguageService.languageNotifier,
-      builder:
-          (context, language, child) {
-        final theme =
-            Theme.of(context);
+      valueListenable: LanguageService.languageNotifier,
+      builder: (context, language, child) {
+        final theme = Theme.of(context);
 
-        final scheme =
-            theme.colorScheme;
+        final scheme = theme.colorScheme;
 
-        final backgroundColor =
-            theme.brightness ==
-                    Brightness.dark
-                ? const Color(0xFF0F172A)
-                : const Color(0xFFF5F7FB);
+        final backgroundColor = theme.brightness == Brightness.dark
+            ? const Color(0xFF0F172A)
+            : const Color(0xFFF5F7FB);
 
-        final cardColor =
-            scheme.surfaceContainer;
+        final cardColor = scheme.surfaceContainer;
 
-        final name =
-            UserService.currentUserName
-                    .isNotEmpty
-                ? UserService.currentUserName
-                : 'User';
+        final name = UserService.currentUserName.isNotEmpty
+            ? UserService.currentUserName
+            : 'User';
 
-        final email =
-            UserService.currentUserEmail;
+        final email = UserService.currentUserEmail;
 
         final accountNumber =
-            currentAccount?['accountNumber']
-                    ?.toString() ??
-                '';
+            currentAccount?['accountNumber']?.toString() ?? '';
 
         return Scaffold(
-          backgroundColor:
-              backgroundColor,
+          backgroundColor: backgroundColor,
 
           appBar: AppBar(
             elevation: 0,
-            backgroundColor:
-                backgroundColor,
+            backgroundColor: backgroundColor,
             title: Text(
               AppText.get('profile'),
               style: appFont(
                 language,
                 fontSize: 22,
-                fontWeight:
-                    FontWeight.bold,
+                fontWeight: FontWeight.bold,
               ),
             ),
             centerTitle: true,
@@ -938,82 +740,60 @@ class _ProfileScreenState extends State<ProfileScreen> {
               await _loadCurrentAccount();
               await _loadProfilePhoto();
             },
-            child:
-                SingleChildScrollView(
-              physics:
-                  const AlwaysScrollableScrollPhysics(),
-              padding:
-                  const EdgeInsets.all(20),
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(20),
               child: Column(
                 children: [
                   // ======================================================
                   // PROFILE HEADER
                   // ======================================================
-
                   Container(
-                    width:
-                        double.infinity,
-                    padding:
-                        const EdgeInsets.all(24),
-                    decoration:
-                        BoxDecoration(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
                       color: cardColor,
-                      borderRadius:
-                          BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(24),
                     ),
                     child: Column(
                       children: [
                         GestureDetector(
-                          onTap:
-                              _showPhotoOptions,
+                          onTap: _showPhotoOptions,
                           child: Stack(
-                            alignment:
-                                Alignment.bottomRight,
+                            alignment: Alignment.bottomRight,
                             children: [
                               CircleAvatar(
                                 radius: 55,
-                                backgroundColor:
-                                    scheme.primaryContainer,
-                                backgroundImage:
-                                    profilePhotoPath != null
-                                        ? MemoryImage(
-                                            base64Decode(
-                                              profilePhotoPath!
-                                                  .split(',')
-                                                  .last,
-                                            ),
-                                          )
-                                        : null,
-                                child:
-                                    profilePhotoPath == null
-                                        ? Icon(
-                                            Icons.person,
-                                            size: 60,
-                                            color: scheme.primary,
-                                          )
-                                        : null,
-                                      ),
+                                backgroundColor: scheme.primaryContainer,
+                                backgroundImage: profilePhotoPath != null
+                                    ? MemoryImage(
+                                        base64Decode(
+                                          profilePhotoPath!.split(',').last,
+                                        ),
+                                      )
+                                    : null,
+                                child: profilePhotoPath == null
+                                    ? Icon(
+                                        Icons.person,
+                                        size: 60,
+                                        color: scheme.primary,
+                                      )
+                                    : null,
+                              ),
                               Container(
-                                padding:
-                                    const EdgeInsets.all(9),
-                                decoration:
-                                    BoxDecoration(
-                                  color:
-                                      scheme.primary,
-                                  shape:
-                                      BoxShape.circle,
-                                  border:
-                                      Border.all(
-                                    color:
-                                        cardColor,
+                                padding: const EdgeInsets.all(9),
+                                decoration: BoxDecoration(
+                                  color: scheme.primary,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: cardColor,
                                     width: 3,
                                   ),
                                 ),
                                 child: Icon(
                                   Icons.camera_alt,
                                   size: 18,
-                                  color:
-                                      scheme.onPrimary,
+                                  color: scheme.onPrimary,
                                 ),
                               ),
                             ],
@@ -1024,63 +804,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                         Text(
                           name,
-                          textAlign:
-                              TextAlign.center,
+                          textAlign: TextAlign.center,
                           style: appFont(
                             language,
                             fontSize: 23,
-                            fontWeight:
-                                FontWeight.bold,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
 
                         const SizedBox(height: 6),
 
                         Text(
-                          email.isNotEmpty
-                              ? email
-                              : AppText.get(
-                                  'no_email',
-                                ),
-                          textAlign:
-                              TextAlign.center,
+                          email.isNotEmpty ? email : AppText.get('no_email'),
+                          textAlign: TextAlign.center,
                           style: appFont(
                             language,
                             fontSize: 14,
-                            color:
-                                scheme
-                                    .onSurfaceVariant,
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
 
-                        if (accountNumber
-                            .isNotEmpty) ...[
+                        if (accountNumber.isNotEmpty) ...[
                           const SizedBox(height: 8),
                           Container(
-                            padding:
-                                const EdgeInsets
-                                    .symmetric(
+                            padding: const EdgeInsets.symmetric(
                               horizontal: 14,
                               vertical: 7,
                             ),
-                            decoration:
-                                BoxDecoration(
-                              color: scheme
-                                  .primaryContainer,
-                              borderRadius:
-                                  BorderRadius.circular(
-                                20,
-                              ),
+                            decoration: BoxDecoration(
+                              color: scheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
                               accountNumber,
                               style: appFont(
                                 language,
                                 fontSize: 13,
-                                fontWeight:
-                                    FontWeight.w600,
-                                color: scheme
-                                    .onPrimaryContainer,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onPrimaryContainer,
                               ),
                             ),
                           ),
@@ -1094,19 +855,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   // ======================================================
                   // PERSONAL INFORMATION
                   // ======================================================
-
                   Align(
-                    alignment:
-                        Alignment.centerLeft,
+                    alignment: Alignment.centerLeft,
                     child: Text(
-                      AppText.get(
-                        'personal_information',
-                      ),
+                      AppText.get('personal_information'),
                       style: appFont(
                         language,
                         fontSize: 18,
-                        fontWeight:
-                            FontWeight.bold,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
                   ),
@@ -1114,44 +870,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: 12),
 
                   Container(
-                    width:
-                        double.infinity,
-                    decoration:
-                        BoxDecoration(
+                    width: double.infinity,
+                    decoration: BoxDecoration(
                       color: cardColor,
-                      borderRadius:
-                          BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(20),
                     ),
                     child: Column(
                       children: [
                         // ==================================================
                         // FULL NAME
                         // ==================================================
-
                         _editableInfoTile(
                           context,
                           language,
-                          icon:
-                              Icons.person_outline,
-                          title:
-                              AppText.get(
-                            'full_name',
-                          ),
-                          controller:
-                              _nameController,
-                          editing:
-                              _editingName,
-                          saving:
-                              _savingName,
+                          icon: Icons.person_outline,
+                          title: AppText.get('full_name'),
+                          controller: _nameController,
+                          editing: _editingName,
+                          saving: _savingName,
                           onEdit: () {
                             setState(() {
                               _editingName = true;
                             });
                           },
-                          onSave:
-                              _saveName,
-                          onCancel:
-                              _cancelNameEdit,
+                          onSave: _saveName,
+                          onCancel: _cancelNameEdit,
                         ),
 
                         const Divider(height: 1),
@@ -1159,70 +902,268 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         // ==================================================
                         // EMAIL
                         // ==================================================
-
-                        _emailInfoTile(
-                          context,
-                          language,
-                          email: email,
-                        ),
+                        _emailInfoTile(context, language, email: email),
 
                         const Divider(height: 1),
 
                         // ==================================================
                         // PHONE
                         // ==================================================
-
                         _editableInfoTile(
                           context,
                           language,
-                          icon:
-                              Icons.phone_outlined,
-                          title:
-                              AppText.get(
-                            'phone',
-                          ),
-                          controller:
-                              _phoneController,
-                          editing:
-                              _editingPhone,
-                          saving:
-                              _savingPhone,
-                          keyboardType:
-                              TextInputType.phone,
+                          icon: Icons.phone_outlined,
+                          title: AppText.get('phone'),
+                          controller: _phoneController,
+                          editing: _editingPhone,
+                          saving: _savingPhone,
+                          keyboardType: TextInputType.phone,
                           onEdit: () {
                             setState(() {
                               _editingPhone = true;
                             });
                           },
-                          onSave:
-                              _savePhone,
-                          onCancel:
-                              _cancelPhoneEdit,
+                          onSave: _savePhone,
+                          onCancel: _cancelPhoneEdit,
                         ),
 
                         // ==================================================
                         // ACCOUNT NUMBER
                         // ==================================================
-
-                        if (accountNumber
-                            .isNotEmpty) ...[
+                        if (accountNumber.isNotEmpty) ...[
                           const Divider(height: 1),
 
                           _profileInfoTile(
                             context,
                             language,
-                            icon: Icons
-                                .account_balance_wallet_outlined,
-                            title:
-                                AppText.get(
-                              'account_number',
-                            ),
-                            value:
-                                accountNumber,
+                            icon: Icons.account_balance_wallet_outlined,
+                            title: AppText.get('account_number'),
+                            value: accountNumber,
                           ),
                         ],
                       ],
                     ),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  // ======================================================
+                  // BOSS ACCESS
+                  // ======================================================
+                  StreamBuilder<Map<String, dynamic>?>(
+                    stream: BossRequestService.watchMyRequest(),
+                    builder: (context, snapshot) {
+                      final requestStatus =
+                          snapshot.data?['status']?.toString() ?? '';
+
+                      final isPending = requestStatus == 'pending';
+                      final isApproved = requestStatus == 'approved';
+                      final isRejected = requestStatus == 'rejected';
+
+                      return Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: cardColor,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.business_center_rounded,
+                                  color: scheme.primary,
+                                  size: 25,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  AppText.get('boss_access'),
+                                  style: appFont(
+                                    language,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              AppText.get('boss_access_description'),
+                              style: appFont(
+                                language,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+
+                            if (snapshot.hasError)
+                              Text(
+                                snapshot.error.toString(),
+                                style: appFont(language, color: scheme.error),
+                              )
+                            else if (snapshot.connectionState ==
+                                    ConnectionState.waiting &&
+                                !snapshot.hasData)
+                              const Center(child: CircularProgressIndicator())
+                            else if (isPending)
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.hourglass_top_rounded,
+                                    color: Colors.orange,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '${AppText.get('status')}: '
+                                      '${AppText.get('pending')}',
+                                      style: appFont(
+                                        language,
+                                        color: Colors.orange,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else if (isApproved)
+                              FutureBuilder<Map<String, dynamic>>(
+                                future: _businessStatusFuture,
+                                builder: (context, businessSnapshot) {
+                                  if (businessSnapshot.connectionState ==
+                                      ConnectionState.waiting) {
+                                    return const Center(
+                                      child: CircularProgressIndicator(),
+                                    );
+                                  }
+
+                                  if (businessSnapshot.hasError) {
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          'Unable to check business status.',
+                                        ),
+                                        TextButton(
+                                          onPressed: () {
+                                            setState(() {
+                                              _businessStatusFuture =
+                                                  BossRequestService.getMyBusiness();
+                                            });
+                                          },
+                                          child: const Text('Try Again'),
+                                        ),
+                                      ],
+                                    );
+                                  }
+
+                                  final businessData = businessSnapshot.data;
+                                  final hasBusiness =
+                                      businessData?['exists'] == true;
+
+                                  if (hasBusiness) {
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Text(
+                                          'Business: ${businessData?['businessName'] ?? 'Your business'}',
+                                          style: appFont(
+                                            language,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        FilledButton.icon(
+                                          onPressed: () {
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    const StaffManagementScreen(),
+                                              ),
+                                            );
+                                          },
+                                          icon: const Icon(
+                                            Icons.groups_rounded,
+                                          ),
+                                          label: Text(
+                                            AppText.get('manage_staff'),
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  }
+
+                                  return SizedBox(
+                                    width: double.infinity,
+                                    child: FilledButton.icon(
+                                      onPressed: () async {
+                                        final result =
+                                            await Navigator.push<bool>(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    const CreateBusinessScreen(),
+                                              ),
+                                            );
+
+                                        if (result == true && mounted) {
+                                          setState(() {
+                                            _businessStatusFuture =
+                                                BossRequestService.getMyBusiness();
+                                          });
+
+                                          _showMessage(
+                                            'Business created successfully.',
+                                          );
+                                        }
+                                      },
+                                      icon: const Icon(
+                                        Icons.add_business_rounded,
+                                      ),
+                                      label: const Text('Create Business'),
+                                    ),
+                                  );
+                                },
+                              )
+                            else ...[
+                              if (isRejected) ...[
+                                Text(
+                                  AppText.get('boss_request_rejected'),
+                                  style: appFont(language, color: scheme.error),
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                              SizedBox(
+                                width: double.infinity,
+                                child: FilledButton.icon(
+                                  onPressed: _submittingBossRequest
+                                      ? null
+                                      : _submitBossRequest,
+                                  icon: _submittingBossRequest
+                                      ? const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.send_rounded),
+                                  label: Text(
+                                    AppText.get('submit_request'),
+                                    style: appFont(language),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
                   ),
 
                   const SizedBox(height: 20),
@@ -1244,45 +1185,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
     String language, {
     required IconData icon,
     required String title,
-    required TextEditingController
-        controller,
+    required TextEditingController controller,
     required bool editing,
     required bool saving,
     required VoidCallback onEdit,
     required VoidCallback onSave,
     required VoidCallback onCancel,
-    TextInputType keyboardType =
-        TextInputType.text,
+    TextInputType keyboardType = TextInputType.text,
   }) {
-    final scheme =
-        Theme.of(context)
-            .colorScheme;
+    final scheme = Theme.of(context).colorScheme;
 
     return Padding(
-      padding:
-          const EdgeInsets.symmetric(
-        horizontal: 18,
-        vertical: 14,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       child: Row(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding:
-                const EdgeInsets.all(10),
-            decoration:
-                BoxDecoration(
-              color:
-                  scheme.primaryContainer,
-              borderRadius:
-                  BorderRadius.circular(12),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: scheme.primaryContainer,
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(
-              icon,
-              color: scheme.primary,
-              size: 22,
-            ),
+            child: Icon(icon, color: scheme.primary, size: 22),
           ),
 
           const SizedBox(width: 14),
@@ -1290,57 +1214,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Expanded(
             child: editing
                 ? TextField(
-                    controller:
-                        controller,
+                    controller: controller,
                     autofocus: true,
-                    keyboardType:
-                        keyboardType,
+                    keyboardType: keyboardType,
                     style: appFont(
                       language,
                       fontSize: 15,
-                      fontWeight:
-                          FontWeight.w600,
+                      fontWeight: FontWeight.w600,
                     ),
-                    decoration:
-                        InputDecoration(
+                    decoration: InputDecoration(
                       labelText: title,
-                      labelStyle:
-                          appFont(
-                        language,
-                        fontSize: 13,
-                      ),
+                      labelStyle: appFont(language, fontSize: 13),
                       isDense: true,
-                      border:
-                          const OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
                     ),
                   )
                 : Column(
-                    crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         title,
                         style: appFont(
                           language,
                           fontSize: 13,
-                          color: scheme
-                              .onSurfaceVariant,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        controller.text
-                                .isNotEmpty
-                            ? controller.text
-                            : '-',
+                        controller.text.isNotEmpty ? controller.text : '-',
                         maxLines: 2,
-                        overflow:
-                            TextOverflow.ellipsis,
+                        overflow: TextOverflow.ellipsis,
                         style: appFont(
                           language,
                           fontSize: 15,
-                          fontWeight:
-                              FontWeight.w600,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
@@ -1352,41 +1260,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
           if (editing) ...[
             IconButton(
               tooltip: AppText.get('save'),
-              onPressed:
-                  saving ? null : onSave,
+              onPressed: saving ? null : onSave,
               icon: saving
                   ? const SizedBox(
                       width: 20,
                       height: 20,
-                      child:
-                          CircularProgressIndicator(
-                        strokeWidth: 2,
-                      ),
+                      child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Icon(
-                      Icons.check,
-                      color: scheme.primary,
-                    ),
+                  : Icon(Icons.check, color: scheme.primary),
             ),
             IconButton(
               tooltip: AppText.get('cancel'),
-              onPressed:
-                  saving ? null : onCancel,
-              icon: const Icon(
-                Icons.close,
-              ),
+              onPressed: saving ? null : onCancel,
+              icon: const Icon(Icons.close),
             ),
           ] else
             IconButton(
-              tooltip: AppText.get(
-                'edit_profile',
-              ),
+              tooltip: AppText.get('edit_profile'),
               onPressed: onEdit,
-              icon: Icon(
-                Icons.edit_outlined,
-                size: 20,
-                color: scheme.primary,
-              ),
+              icon: Icon(Icons.edit_outlined, size: 20, color: scheme.primary),
             ),
         ],
       ),
@@ -1402,68 +1294,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
     String language, {
     required String email,
   }) {
-    final scheme =
-        Theme.of(context)
-            .colorScheme;
+    final scheme = Theme.of(context).colorScheme;
 
     return Padding(
-      padding:
-          const EdgeInsets.symmetric(
-        horizontal: 18,
-        vertical: 14,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       child: Row(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding:
-                const EdgeInsets.all(10),
-            decoration:
-                BoxDecoration(
-              color:
-                  scheme.primaryContainer,
-              borderRadius:
-                  BorderRadius.circular(12),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: scheme.primaryContainer,
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(
-              Icons.email_outlined,
-              color: scheme.primary,
-              size: 22,
-            ),
+            child: Icon(Icons.email_outlined, color: scheme.primary, size: 22),
           ),
 
           const SizedBox(width: 14),
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   AppText.get('email'),
                   style: appFont(
                     language,
                     fontSize: 13,
-                    color:
-                        scheme.onSurfaceVariant,
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  email.isNotEmpty
-                      ? email
-                      : AppText.get(
-                          'no_email',
-                        ),
+                  email.isNotEmpty ? email : AppText.get('no_email'),
                   maxLines: 2,
-                  overflow:
-                      TextOverflow.ellipsis,
+                  overflow: TextOverflow.ellipsis,
                   style: appFont(
                     language,
                     fontSize: 15,
-                    fontWeight:
-                        FontWeight.w600,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
@@ -1473,28 +1342,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(width: 8),
 
           IconButton(
-            tooltip:
-                AppText.get('change_email'),
-            onPressed:
-                _changingEmail
-                    ? null
-                    : _changeEmail,
-            icon:
-                _changingEmail
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child:
-                            CircularProgressIndicator(
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : Icon(
-                        Icons.edit_outlined,
-                        size: 20,
-                        color:
-                            scheme.primary,
-                      ),
+            tooltip: AppText.get('change_email'),
+            onPressed: _changingEmail ? null : _changeEmail,
+            icon: _changingEmail
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(Icons.edit_outlined, size: 20, color: scheme.primary),
           ),
         ],
       ),
@@ -1512,62 +1368,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required String title,
     required String value,
   }) {
-    final scheme =
-        Theme.of(context)
-            .colorScheme;
+    final scheme = Theme.of(context).colorScheme;
 
     return Padding(
-      padding:
-          const EdgeInsets.symmetric(
-        horizontal: 18,
-        vertical: 16,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       child: Row(
         children: [
           Container(
-            padding:
-                const EdgeInsets.all(10),
-            decoration:
-                BoxDecoration(
-              color:
-                  scheme.primaryContainer,
-              borderRadius:
-                  BorderRadius.circular(12),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: scheme.primaryContainer,
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(
-              icon,
-              color: scheme.primary,
-              size: 22,
-            ),
+            child: Icon(icon, color: scheme.primary, size: 22),
           ),
 
           const SizedBox(width: 14),
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
                   style: appFont(
                     language,
                     fontSize: 13,
-                    color:
-                        scheme.onSurfaceVariant,
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   value,
                   maxLines: 2,
-                  overflow:
-                      TextOverflow.ellipsis,
+                  overflow: TextOverflow.ellipsis,
                   style: appFont(
                     language,
                     fontSize: 15,
-                    fontWeight:
-                        FontWeight.w600,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],

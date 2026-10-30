@@ -18,6 +18,8 @@ import 'package:flutter/foundation.dart';
 import 'package:onesignal_flutter/onesignal_flutter.dart';
 
 import '../services/onesignal_web_service.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'staff_dashboard_screen.dart';
 
 class EmailOtpScreen extends StatefulWidget {
   final String email;
@@ -42,11 +44,12 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
   // OTP CONTROLLERS
   // ============================================================
 
-  final List<TextEditingController> _otpControllers =
-      List.generate(6, (_) => TextEditingController());
+  final List<TextEditingController> _otpControllers = List.generate(
+    6,
+    (_) => TextEditingController(),
+  );
 
-  final List<FocusNode> _otpFocusNodes =
-      List.generate(6, (_) => FocusNode());
+  final List<FocusNode> _otpFocusNodes = List.generate(6, (_) => FocusNode());
 
   // ============================================================
   // STATE
@@ -64,9 +67,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
   // ============================================================
 
   String get _enteredOtp {
-    return _otpControllers
-        .map((controller) => controller.text)
-        .join();
+    return _otpControllers.map((controller) => controller.text).join();
   }
 
   // ============================================================
@@ -107,10 +108,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
     // ------------------------------------------------------------
 
     if (value.length > 1) {
-      final String digits = value.replaceAll(
-        RegExp(r'[^0-9]'),
-        '',
-      );
+      final String digits = value.replaceAll(RegExp(r'[^0-9]'), '');
 
       if (digits.isEmpty) {
         _otpControllers[index].clear();
@@ -120,11 +118,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
 
       int currentIndex = index;
 
-      for (
-        int i = 0;
-        i < digits.length && currentIndex < 6;
-        i++
-      ) {
+      for (int i = 0; i < digits.length && currentIndex < 6; i++) {
         _otpControllers[currentIndex].text = digits[i];
         currentIndex++;
       }
@@ -156,19 +150,12 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
   // OTP BOX
   // ============================================================
 
-  Widget _buildOtpBox(
-    BuildContext context,
-    int index,
-    bool isDark,
-  ) {
-    final Color primaryTextColor =
-        isDark ? Colors.white : Colors.black87;
+  Widget _buildOtpBox(BuildContext context, int index, bool isDark) {
+    final Color primaryTextColor = isDark ? Colors.white : Colors.black87;
 
-    final Color borderColor =
-        Theme.of(context)
-            .colorScheme
-            .outline
-            .withValues(alpha: 0.35);
+    final Color borderColor = Theme.of(
+      context,
+    ).colorScheme.outline.withValues(alpha: 0.35);
 
     return SizedBox(
       width: 44,
@@ -179,9 +166,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
         enabled: !_isVerifying && !_isResending,
         keyboardType: TextInputType.number,
         textAlign: TextAlign.center,
-        inputFormatters: [
-          FilteringTextInputFormatter.digitsOnly,
-        ],
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
         maxLength: 1,
         style: GoogleFonts.notoSans(
           fontSize: 22,
@@ -191,21 +176,15 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
         decoration: InputDecoration(
           counterText: '',
           filled: true,
-          fillColor: isDark
-              ? const Color(0xFF2A2A2A)
-              : const Color(0xFFF7F8FC),
+          fillColor: isDark ? const Color(0xFF2A2A2A) : const Color(0xFFF7F8FC),
           contentPadding: EdgeInsets.zero,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(
-              color: borderColor,
-            ),
+            borderSide: BorderSide(color: borderColor),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(
-              color: borderColor,
-            ),
+            borderSide: BorderSide(color: borderColor),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
@@ -230,16 +209,12 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
     final String otp = _enteredOtp.trim();
 
     if (otp.isEmpty) {
-      _showMessage(
-        AppText.get('please_enter_verification_code'),
-      );
+      _showMessage(AppText.get('please_enter_verification_code'));
       return;
     }
 
     if (otp.length != 6) {
-      _showMessage(
-        AppText.get('verification_code_six_digits'),
-      );
+      _showMessage(AppText.get('verification_code_six_digits'));
       return;
     }
 
@@ -256,15 +231,12 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
       debugPrint('OTP ENTERED');
       debugPrint('================================');
 
-      final bool verified =
-          await EmailOtpService.verifyOtp(
+      final bool verified = await EmailOtpService.verifyOtp(
         userId: widget.userId,
         otp: otp,
       );
 
-      debugPrint(
-        'OTP VERIFY RESULT: $verified',
-      );
+      debugPrint('OTP VERIFY RESULT: $verified');
 
       if (!mounted) return;
 
@@ -273,9 +245,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
           _isVerifying = false;
         });
 
-        _showMessage(
-          AppText.get('invalid_or_expired_verification_code'),
-        );
+        _showMessage(AppText.get('invalid_or_expired_verification_code'));
 
         return;
       }
@@ -284,73 +254,76 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
         _isVerifying = false;
       });
 
-      debugPrint(
-        'OTP VERIFIED SUCCESSFULLY',
-      );
+      debugPrint('OTP VERIFIED SUCCESSFULLY');
 
-      _showMessage(
-        AppText.get('email_verification_successful'),
-      );
+      _showMessage(AppText.get('email_verification_successful'));
 
-      await Future.delayed(
-        const Duration(milliseconds: 500),
-      );
+      await Future.delayed(const Duration(milliseconds: 500));
 
       if (!mounted) return;
 
-          if (widget.isRegistration) {
+      if (widget.isRegistration) {
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
-            builder: (context) => SetTransferPinScreen(
-              userId: widget.userId,
-            ),
+            builder: (context) => SetTransferPinScreen(userId: widget.userId),
           ),
         );
       } else if (widget.isPinReset) {
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
-            builder: (context) => ResetTransferPinScreen(
-              userId: widget.userId,
-            ),
+            builder: (context) => ResetTransferPinScreen(userId: widget.userId),
           ),
         );
+      } else {
+        // Create the active session only after OTP succeeds.
+        await SessionService.createSession(widget.userId);
 
-        } else {
-          // Create the active session only after OTP succeeds.
-          await SessionService.createSession(widget.userId);
-
-          // Attach this device to the user's OneSignal identity.
-          try {
-            if (kIsWeb) {
-              await OneSignalWebService.login(widget.userId);
-            } else {
-              OneSignal.login(widget.userId);
-            }
-          } catch (e) {
-            debugPrint('OneSignal login skipped: $e');
+        // Attach this device to the user's OneSignal identity.
+        try {
+          if (kIsWeb) {
+            await OneSignalWebService.login(widget.userId);
+          } else {
+            OneSignal.login(widget.userId);
           }
-
-          if (!mounted) return;
-
-
-            final bool isAdmin =
-                await AdminService.isCurrentUserAdmin();
-
-            if (!mounted) return;
-
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (_) => isAdmin
-                    ? const AdminDashboardScreen()
-                    : const DashboardScreen(),
-              ),
-            );
-
+        } catch (e) {
+          debugPrint('OneSignal login skipped: $e');
         }
 
+        if (!mounted) return;
+
+        final bool isAdmin = await AdminService.isCurrentUserAdmin();
+
+        final staffDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(widget.userId)
+            .get();
+
+        final String role = (staffDoc.data()?['role'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase();
+
+        if (!mounted) return;
+
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) {
+              if (isAdmin) {
+                return const AdminDashboardScreen();
+              }
+
+              if (role == 'staff') {
+                return const StaffDashboardScreen();
+              }
+
+              return const DashboardScreen();
+            },
+          ),
+        );
+      }
     } catch (e) {
       debugPrint('================================');
       debugPrint('OTP VERIFICATION ERROR');
@@ -363,9 +336,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
         _isVerifying = false;
       });
 
-      _showMessage(
-        AppText.get('verification_failed_try_again'),
-      );
+      _showMessage(AppText.get('verification_failed_try_again'));
     }
   }
 
@@ -374,9 +345,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
   // ============================================================
 
   Future<void> _resendOtp() async {
-    if (_isResending ||
-        _isVerifying ||
-        _resendSeconds > 0) {
+    if (_isResending || _isVerifying || _resendSeconds > 0) {
       return;
     }
 
@@ -391,8 +360,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
       debugPrint('EMAIL: ${widget.email}');
       debugPrint('================================');
 
-      final String? newOtp =
-          await EmailOtpService.generateOtp(
+      final String? newOtp = await EmailOtpService.generateOtp(
         userId: widget.userId,
         email: widget.email,
       );
@@ -404,9 +372,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
           _isResending = false;
         });
 
-        _showMessage(
-          AppText.get('unable_to_resend_verification_code'),
-        );
+        _showMessage(AppText.get('unable_to_resend_verification_code'));
 
         return;
       }
@@ -434,9 +400,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
       debugPrint('NEW OTP GENERATED AND SENT');
       debugPrint('OTP RESENT SUCCESSFULLY');
 
-      _showMessage(
-        AppText.get('new_verification_code_generated'),
-      );
+      _showMessage(AppText.get('new_verification_code_generated'));
     } catch (e) {
       debugPrint('================================');
       debugPrint('RESEND OTP ERROR');
@@ -449,9 +413,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
         _isResending = false;
       });
 
-      _showMessage(
-        AppText.get('failed_to_resend_code'),
-      );
+      _showMessage(AppText.get('failed_to_resend_code'));
     }
   }
 
@@ -466,27 +428,24 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
       _resendSeconds = 60;
     });
 
-    _resendTimer = Timer.periodic(
-      const Duration(seconds: 1),
-      (timer) {
-        if (!mounted) {
-          timer.cancel();
-          return;
-        }
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
 
-        if (_resendSeconds <= 1) {
-          timer.cancel();
+      if (_resendSeconds <= 1) {
+        timer.cancel();
 
-          setState(() {
-            _resendSeconds = 0;
-          });
-        } else {
-          setState(() {
-            _resendSeconds--;
-          });
-        }
-      },
-    );
+        setState(() {
+          _resendSeconds = 0;
+        });
+      } else {
+        setState(() {
+          _resendSeconds--;
+        });
+      }
+    });
   }
 
   // ============================================================
@@ -494,17 +453,13 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
   // ============================================================
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-        .hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.all(16),
-        content: Text(
-          message,
-          style: GoogleFonts.notoSans(),
-        ),
+        content: Text(message, style: GoogleFonts.notoSans()),
       ),
     );
   }
@@ -515,23 +470,15 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bool isDark =
-        Theme.of(context).brightness ==
-            Brightness.dark;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final Color primaryTextColor =
-        isDark ? Colors.white : Colors.black87;
+    final Color primaryTextColor = isDark ? Colors.white : Colors.black87;
 
-    final Color secondaryTextColor =
-        isDark ? Colors.white70 : Colors.black54;
+    final Color secondaryTextColor = isDark ? Colors.white70 : Colors.black54;
 
-    final Color cardColor =
-        isDark
-            ? const Color(0xFF1E1E1E)
-            : Colors.white;
+    final Color cardColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
 
-    final appFont =
-        GoogleFonts.notoSans();
+    final appFont = GoogleFonts.notoSans();
 
     return Scaffold(
       appBar: AppBar(
@@ -540,17 +487,13 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
           onPressed: () {
             Navigator.pushReplacement(
               context,
-              MaterialPageRoute(
-                builder: (context) => const LoginScreen(),
-              ),
+              MaterialPageRoute(builder: (context) => const LoginScreen()),
             );
           },
         ),
         title: Text(
           AppText.get('email_verification'),
-          style: appFont.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
+          style: appFont.copyWith(fontWeight: FontWeight.bold),
         ),
       ),
 
@@ -564,14 +507,12 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
               elevation: 0,
 
               shape: RoundedRectangleBorder(
-                borderRadius:
-                    BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(24),
 
                 side: BorderSide(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .outline
-                      .withValues(alpha: 0.08),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.outline.withValues(alpha: 0.08),
                 ),
               ),
 
@@ -580,22 +521,17 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
 
                 child: Column(
                   children: [
-
                     // ==================================================
                     // ICON
                     // ==================================================
-
                     Container(
                       width: 72,
                       height: 72,
 
                       decoration: BoxDecoration(
-                        color: Colors.blue.withValues(
-                          alpha: 0.12,
-                        ),
+                        color: Colors.blue.withValues(alpha: 0.12),
 
-                        borderRadius:
-                            BorderRadius.circular(22),
+                        borderRadius: BorderRadius.circular(22),
                       ),
 
                       child: const Icon(
@@ -610,7 +546,6 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
                     // ==================================================
                     // TITLE
                     // ==================================================
-
                     Text(
                       AppText.get('verify_your_email'),
 
@@ -626,11 +561,8 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
                     // ==================================================
                     // DESCRIPTION
                     // ==================================================
-
                     Text(
-                      AppText.get(
-                        'enter_six_digit_code_to_continue',
-                      ),
+                      AppText.get('enter_six_digit_code_to_continue'),
 
                       textAlign: TextAlign.center,
 
@@ -645,7 +577,6 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
                     // ==================================================
                     // EMAIL
                     // ==================================================
-
                     Text(
                       widget.email,
 
@@ -663,18 +594,12 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
                     // ==================================================
                     // 6 OTP BOXES
                     // ==================================================
-
                     Row(
-                      mainAxisAlignment:
-                          MainAxisAlignment.spaceBetween,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
 
                       children: List.generate(
                         6,
-                        (index) => _buildOtpBox(
-                          context,
-                          index,
-                          isDark,
-                        ),
+                        (index) => _buildOtpBox(context, index, isDark),
                       ),
                     ),
 
@@ -683,51 +608,37 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
                     // ==================================================
                     // VERIFY BUTTON
                     // ==================================================
-
                     SizedBox(
                       width: double.infinity,
                       height: 52,
 
                       child: ElevatedButton(
-                        onPressed:
-                            _isVerifying ||
-                                    _isResending
-                                ? null
-                                : _verifyOtp,
+                        onPressed: _isVerifying || _isResending
+                            ? null
+                            : _verifyOtp,
 
-                        style:
-                            ElevatedButton.styleFrom(
-                          shape:
-                              RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(
-                              16,
-                            ),
+                        style: ElevatedButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
                           ),
                         ),
 
-                        child:
-                            _isVerifying
-                                ? const SizedBox(
-                                    width: 22,
-                                    height: 22,
+                        child: _isVerifying
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
 
-                                    child:
-                                        CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : Text(
-                                    AppText.get(
-                                      'verify_code',
-                                    ),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(
+                                AppText.get('verify_code'),
 
-                                    style:
-                                        appFont.copyWith(
-                                      fontWeight:
-                                          FontWeight.bold,
-                                    ),
-                                  ),
+                                style: appFont.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                       ),
                     ),
 
@@ -736,39 +647,28 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
                     // ==================================================
                     // RESEND
                     // ==================================================
-
                     TextButton(
                       onPressed:
-                          _isVerifying ||
-                                  _isResending ||
-                                  _resendSeconds > 0
-                              ? null
-                              : _resendOtp,
+                          _isVerifying || _isResending || _resendSeconds > 0
+                          ? null
+                          : _resendOtp,
 
                       child: _isResending
                           ? Row(
-                              mainAxisSize:
-                                  MainAxisSize.min,
+                              mainAxisSize: MainAxisSize.min,
                               children: [
                                 const SizedBox(
                                   width: 16,
                                   height: 16,
-                                  child:
-                                      CircularProgressIndicator(
+                                  child: CircularProgressIndicator(
                                     strokeWidth: 2,
                                   ),
                                 ),
-                                const SizedBox(
-                                  width: 8,
-                                ),
+                                const SizedBox(width: 8),
                                 Text(
-                                  AppText.get(
-                                    'sending',
-                                  ),
-                                  style:
-                                      appFont.copyWith(
-                                    fontWeight:
-                                        FontWeight.bold,
+                                  AppText.get('sending'),
+                                  style: appFont.copyWith(
+                                    fontWeight: FontWeight.bold,
                                   ),
                                 ),
                               ],
@@ -776,14 +676,10 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
                           : Text(
                               _resendSeconds > 0
                                   ? '${AppText.get('resend_code')} ($_resendSeconds)'
-                                  : AppText.get(
-                                      'resend_code',
-                                    ),
+                                  : AppText.get('resend_code'),
 
-                              style:
-                                  appFont.copyWith(
-                                fontWeight:
-                                    FontWeight.bold,
+                              style: appFont.copyWith(
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
                     ),
