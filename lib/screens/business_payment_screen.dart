@@ -12,6 +12,9 @@ import '../widgets/transaction_animation_dialog.dart';
 import 'set_transfer_pin_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'dart:async';
+import '../services/onesignal_payment_service.dart';
+
 class BusinessPaymentScreen extends StatefulWidget {
   final String businessId;
   final String staffId;
@@ -451,13 +454,25 @@ class _BusinessPaymentScreenState extends State<BusinessPaymentScreen> {
         amount.toStringAsFixed(2),
       );
 
-      await BossRequestService.payBusiness(
+      final paymentResult = await BossRequestService.payBusiness(
         businessId: widget.businessId,
         staffId: widget.staffId,
         amount: amount,
         pin: pin,
         requestId: _pendingRequestId!,
       );
+
+      // Send the business payment notification separately.
+      // Notification failure must not affect the completed payment.
+      final paymentId = paymentResult['paymentId']?.toString();
+
+      if (paymentId != null && paymentId.trim().isNotEmpty) {
+        unawaited(
+          OneSignalPaymentService.sendForBusinessPayment(paymentId: paymentId),
+        );
+      } else {
+        debugPrint('Business payment succeeded, but paymentId was missing.');
+      }
 
       if (!mounted) return;
 

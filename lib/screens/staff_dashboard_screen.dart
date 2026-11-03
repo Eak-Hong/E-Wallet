@@ -10,6 +10,10 @@ import '../services/onesignal_web_service.dart';
 import 'login_screen.dart';
 import 'business_qr_screen.dart';
 import 'business_sales_screen.dart';
+import 'business_analytics_screen.dart';
+import '../widgets/business_action_button.dart';
+import 'staff_profile_screen.dart';
+import '../widgets/business_recent_transactions.dart';
 
 class StaffDashboardScreen extends StatefulWidget {
   const StaffDashboardScreen({super.key});
@@ -144,67 +148,6 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
     );
   }
 
-  // ============================================================
-  // INFORMATION CARD
-  // ============================================================
-
-  Widget _infoCard({
-    required IconData icon,
-    required String title,
-    required String value,
-    Color? color,
-  }) {
-    final theme = Theme.of(context);
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.2)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: (color ?? theme.colorScheme.primary).withValues(
-                alpha: 0.12,
-              ),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: color ?? theme.colorScheme.primary),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: appFont.copyWith(
-                    fontSize: 12,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  value.isEmpty ? 'Not available' : value,
-                  style: appFont.copyWith(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _openBusinessQr() async {
     final businessId = business?['businessId']?.toString() ?? '';
     final staffId = staff?['staffUid']?.toString() ?? '';
@@ -252,6 +195,24 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
           style: appFont.copyWith(fontWeight: FontWeight.bold),
         ),
         actions: [
+          IconButton(
+            tooltip: 'My Profile',
+            onPressed: staff == null
+                ? null
+                : () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => StaffProfileScreen(staff: staff!),
+                      ),
+                    ).then((_) {
+                      if (mounted) {
+                        _loadBusiness();
+                      }
+                    });
+                  },
+            icon: const Icon(Icons.person_outline),
+          ),
           IconButton(
             tooltip: 'Refresh',
             onPressed: isLoading ? null : _loadBusiness,
@@ -373,37 +334,6 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
                       ),
                     ),
 
-                    const SizedBox(height: 24),
-
-                    Text(
-                      'My Information',
-                      style: appFont.copyWith(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    _infoCard(
-                      icon: Icons.person,
-                      title: 'Staff Name',
-                      value: staff?['name']?.toString() ?? '',
-                    ),
-                    const SizedBox(height: 12),
-
-                    _infoCard(
-                      icon: Icons.email,
-                      title: 'Email',
-                      value: staff?['email']?.toString() ?? '',
-                    ),
-                    const SizedBox(height: 12),
-
-                    _infoCard(
-                      icon: Icons.badge,
-                      title: 'Role',
-                      value: staff?['role']?.toString() ?? 'Staff',
-                    ),
-
                     const SizedBox(height: 28),
 
                     Text(
@@ -415,41 +345,64 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
                     ),
                     const SizedBox(height: 12),
 
-                    Card(
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.qr_code_2, color: Colors.green),
-                        ),
-                        title: Text('Business Payments', style: appFont),
-                        subtitle: Text(
-                          'Show your Business QR code',
-                          style: appFont,
-                        ),
-                        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                        onTap: _openBusinessQr,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    Card(
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.receipt_long, color: Colors.orange),
-                        ),
-                        title: Text('My Sales', style: appFont),
-                        subtitle: Text('View your sales', style: appFont),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  const BusinessSalesScreen(isBoss: false),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 145,
+                            child: BusinessActionButton(
+                              icon: Icons.qr_code_2_rounded,
+                              title: 'Business QR',
+                              color: Colors.green,
+                              onTap: _openBusinessQr,
                             ),
-                          );
-                        },
+                          ),
+                          const SizedBox(width: 10),
+                          SizedBox(
+                            width: 145,
+                            child: BusinessActionButton(
+                              icon: Icons.analytics_outlined,
+                              title: 'My Analytics',
+                              color: Colors.purple,
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        const BusinessAnalyticsScreen(
+                                          isBoss: false,
+                                        ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          SizedBox(
+                            width: 130,
+                            child: BusinessActionButton(
+                              icon: Icons.receipt_long_rounded,
+                              title: 'My Sales',
+                              color: Colors.orange,
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const BusinessSalesScreen(
+                                      isBoss: false,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
                       ),
                     ),
+                    const SizedBox(height: 28),
+
+                    const BusinessRecentTransactions(isBoss: false),
                   ],
                 ),
               ),

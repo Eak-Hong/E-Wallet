@@ -5,9 +5,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:e_wallet/screens/profile_screen.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 
-import 'login_screen.dart';
 import 'qr_code_screen.dart';
 import 'scan_qr_screen.dart';
 import 'send_money_screen.dart';
@@ -30,10 +28,6 @@ import '../services/settings_service.dart';
 import '../services/app_text.dart';
 import '../services/language_service.dart';
 
-import 'package:flutter/foundation.dart';
-import 'package:onesignal_flutter/onesignal_flutter.dart';
-
-import '../services/onesignal_web_service.dart';
 import 'boss_dashboard_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -1186,76 +1180,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   // ============================================================
-  // SIGN OUT
-  // ============================================================
-  void _showSignOutDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (dialogContext) {
-        final theme = Theme.of(dialogContext);
-        final colorScheme = theme.colorScheme;
-
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
-          ),
-          title: Text(
-            AppText.get('sign_out'),
-            style: appFont.copyWith(
-              color: colorScheme.onSurface,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          content: Text(
-            AppText.get('confirm_sign_out'),
-            style: appFont.copyWith(color: colorScheme.onSurface),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(AppText.get('cancel'), style: appFont),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () async {
-                try {
-                  if (kIsWeb) {
-                    await OneSignalWebService.logout();
-                  } else {
-                    OneSignal.logout();
-                  }
-                } catch (e) {
-                  debugPrint('OneSignal logout skipped: $e');
-                }
-
-                await FirebaseAuth.instance.signOut();
-
-                UserService.currentUserId = '';
-                UserService.currentUserName = '';
-                UserService.currentUserEmail = '';
-                UserService.currentUserPhone = '';
-                UserService.currentUserPassword = '';
-
-                if (!dialogContext.mounted) return;
-
-                Navigator.of(dialogContext).pop();
-                Navigator.of(dialogContext).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (context) => const LoginScreen()),
-                  (route) => false,
-                );
-              },
-              child: Text(AppText.get('sign_out'), style: appFont),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  // ============================================================
   // MAIN BUILD
   // ============================================================
   @override
@@ -1401,11 +1325,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                   );
                 },
-              ),
-              IconButton(
-                icon: Icon(Icons.logout, color: expenseColor),
-                tooltip: AppText.get('sign_out'),
-                onPressed: () => _showSignOutDialog(context),
               ),
             ],
           ),

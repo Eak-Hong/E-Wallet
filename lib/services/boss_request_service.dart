@@ -276,6 +276,40 @@ class BossRequestService {
     return data;
   }
 
+  /// Update the authenticated Staff member's own profile.
+  static Future<Map<String, dynamic>> updateStaffProfile({
+    required String name,
+    String? profilePhoto,
+  }) async {
+    final trimmedName = name.trim();
+
+    if (trimmedName.length < 2 || trimmedName.length > 80) {
+      throw Exception('Staff name must be 2 to 80 characters.');
+    }
+
+    final token = await _getToken();
+
+    final response = await http.post(
+      Uri.parse('$_baseUrl/updateStaffProfile'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'name': trimmedName,
+        if (profilePhoto != null) 'profilePhoto': profilePhoto,
+      }),
+    );
+
+    final data = _decodeResponse(response);
+
+    if (response.statusCode != 200 || data['success'] != true) {
+      throw Exception(data['message'] ?? 'Unable to update staff profile.');
+    }
+
+    return data;
+  }
+
   /// Retrieve the authenticated user's business wallet.
   static Future<Map<String, dynamic>> getBusinessWallet() async {
     final token = await _getToken();

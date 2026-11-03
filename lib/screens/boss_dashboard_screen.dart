@@ -12,6 +12,10 @@ import 'business_sales_screen.dart';
 import 'login_screen.dart';
 import 'dashboard_screen.dart';
 import 'business_qr_screen.dart';
+import 'business_analytics_screen.dart';
+import '../widgets/business_action_button.dart';
+import '../widgets/business_recent_transactions.dart';
+import 'business_wallet_transfer_screen.dart';
 
 class BossDashboardScreen extends StatefulWidget {
   const BossDashboardScreen({super.key});
@@ -175,6 +179,17 @@ class _BossDashboardScreenState extends State<BossDashboardScreen> {
       context,
       MaterialPageRoute(builder: (_) => const StaffManagementScreen()),
     );
+  }
+
+  Future<void> _openBusinessWalletTransfer() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const BusinessWalletTransferScreen()),
+    );
+
+    if (!mounted) return;
+
+    await _loadBusinessData();
   }
 
   void _openBusinessQr() {
@@ -389,12 +404,22 @@ class _BossDashboardScreenState extends State<BossDashboardScreen> {
                         color: scheme.onPrimaryContainer,
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        'Business Wallet Balance',
-                        style: TextStyle(
-                          color: scheme.onPrimaryContainer,
-                          fontWeight: FontWeight.w600,
+                      Expanded(
+                        child: Text(
+                          'Business Wallet Balance',
+                          style: TextStyle(
+                            color: scheme.onPrimaryContainer,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
+                      ),
+                      IconButton(
+                        onPressed: _openBusinessQr,
+                        icon: Icon(
+                          Icons.qr_code_2,
+                          color: scheme.onPrimaryContainer,
+                        ),
+                        tooltip: 'Business QR',
                       ),
                     ],
                   ),
@@ -413,6 +438,7 @@ class _BossDashboardScreenState extends State<BossDashboardScreen> {
 
           const SizedBox(height: 24),
 
+          // Staff management.
           Text(
             'Business Management',
             style: theme.textTheme.titleLarge?.copyWith(
@@ -421,57 +447,58 @@ class _BossDashboardScreenState extends State<BossDashboardScreen> {
           ),
           const SizedBox(height: 12),
 
-          // Staff management.
-          Card(
-            child: ListTile(
-              leading: const CircleAvatar(child: Icon(Icons.groups_rounded)),
-              title: const Text(
-                'Staff Management',
-                style: TextStyle(fontWeight: FontWeight.w600),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+            childAspectRatio: 2.35,
+            children: [
+              BusinessActionButton(
+                icon: Icons.groups_rounded,
+                title: 'Staff Management',
+                color: Colors.blue,
+                onTap: _openStaffManagement,
               ),
-              subtitle: const Text('Add and manage your business staff'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _openStaffManagement,
-            ),
+              BusinessActionButton(
+                icon: Icons.analytics_outlined,
+                title: 'Analytics',
+                color: Colors.purple,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          const BusinessAnalyticsScreen(isBoss: true),
+                    ),
+                  );
+                },
+              ),
+              BusinessActionButton(
+                icon: Icons.receipt_long_rounded,
+                title: 'Business Sales',
+                color: Colors.orange,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const BusinessSalesScreen(isBoss: true),
+                    ),
+                  );
+                },
+              ),
+              BusinessActionButton(
+                icon: Icons.send_rounded,
+                title: 'Transfer Money',
+                color: Colors.teal,
+                onTap: _openBusinessWalletTransfer,
+              ),
+            ],
           ),
+          const SizedBox(height: 28),
 
-          const SizedBox(height: 12),
-
-          // Boss Business QR.
-          Card(
-            child: ListTile(
-              leading: const CircleAvatar(child: Icon(Icons.qr_code_2_rounded)),
-              title: const Text(
-                'Business QR',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text(
-                'Show your QR code to receive business payments',
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _openBusinessQr,
-            ),
-          ),
-
-          Card(
-            child: ListTile(
-              leading: const CircleAvatar(child: Icon(Icons.bar_chart_rounded)),
-              title: const Text(
-                'Business Sales & Reports',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text('View business sales'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const BusinessSalesScreen(isBoss: true),
-                  ),
-                );
-              },
-            ),
-          ),
+          const BusinessRecentTransactions(isBoss: true),
         ],
       ),
     );

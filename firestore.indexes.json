@@ -49,7 +49,22 @@
                                            "order":  "DESCENDING"
                                        }
                                    ]
-                    }
+                    },
+
+                    {
+                        "collectionGroup": "businessWalletTransactions",
+                        "queryScope": "COLLECTION",
+                        "fields": [
+                            {
+                            "fieldPath": "businessId",
+                            "order": "ASCENDING"
+                            },
+                            {
+                            "fieldPath": "date",
+                            "order": "DESCENDING"
+                            }
+                        ]
+                        }
                 ],
     "fieldOverrides":  [
 
