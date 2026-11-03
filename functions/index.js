@@ -2506,3 +2506,124 @@ exports.reviewBossRequest = onRequest(
 );
 
 
+/**
+ * Admin-only update of a user's editable profile fields.
+ * Updates fullName and phone in users/{uid}.
+ */
+exports.updateUserProfile = onRequest(
+    {maxInstances: 5},
+    async (req, res) => {
+      setOtpCors(req, res);
+
+      if (req.method === "OPTIONS") {
+        return res.status(204).send("");
+      }
+
+      if (req.method !== "POST") {
+        return res.status(405).json({
+          success: false,
+          message: "Only POST requests are allowed.",
+        });
+      }
+
+      try {
+        await requireAdminUser(req);
+
+        const body = req.body || {};
+        const uid = body.uid;
+        const fullName = body.fullName;
+        const phone = body.phone;
+
+        if (
+          typeof uid !== "string" ||
+          uid.trim().length < 1 ||
+          uid.trim().length > 128
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid user ID.",
+          });
+        }
+
+        if (
+          typeof fullName !== "string" ||
+          fullName.trim().length < 1 ||
+          fullName.trim().length > 100
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Full name must contain 1 to 100 characters.",
+          });
+        }
+
+        if (
+          typeof phone !== "string" ||
+          phone.trim().length > 30
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: "Phone number must not exceed 30 characters.",
+          });
+        }
+
+        const userRef = admin.firestore()
+            .collection("users")
+            .doc(uid.trim());
+
+        const userSnapshot = await userRef.get();
+
+        if (!userSnapshot.exists) {
+          return res.status(404).json({
+            success: false,
+            message: "User not found.",
+          });
+        }
+
+        await userRef.update({
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+        });
+
+        return res.status(200).json({
+          success: true,
+          message: "User profile updated successfully.",
+        });
+      } catch (error) {
+        if (
+          error.message === "UNAUTHENTICATED" ||
+          error.code === "auth/argument-error" ||
+          error.code === "auth/id-token-expired" ||
+          error.code === "auth/invalid-id-token"
+        ) {
+          return res.status(401).json({
+            success: false,
+            message: "Authentication required.",
+          });
+        }
+
+        if (error.message === "ADMIN_REQUIRED") {
+          return res.status(403).json({
+            success: false,
+            message: "Admin access required.",
+          });
+        }
+
+        if (error.message === "INVALID_ACCOUNT") {
+          return res.status(403).json({
+            success: false,
+            message: "This account cannot access the admin API.",
+          });
+        }
+
+        console.error("updateUserProfile failed:", error);
+
+        return res.status(500).json({
+          success: false,
+          message: "Unable to update user profile.",
+        });
+      }
+    },
+);
+
+
+

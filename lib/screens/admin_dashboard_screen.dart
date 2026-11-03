@@ -6,7 +6,6 @@ import 'login_screen.dart';
 import 'user_management_screen.dart';
 import 'wallet_management_screen.dart';
 import 'transaction_management_screen.dart';
-import 'fraud_detection_screen.dart';
 import 'utility_bill_management_screen.dart';
 
 import 'package:flutter/foundation.dart';
@@ -48,19 +47,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       Icons.receipt_long_rounded,
       Color(0xFF14B8A6),
     ),
-    _AdminMenuItem('Fraud Detection', Icons.shield_rounded, _pink),
-    _AdminMenuItem(
-      'User Risk Management',
-      Icons.manage_accounts_rounded,
-      Color(0xFF06B6D4),
-    ),
-    _AdminMenuItem('Audit Logs', Icons.receipt_long_rounded, Color(0xFF8B5CF6)),
-    _AdminMenuItem(
-      'Analytics & Reports',
-      Icons.insights_rounded,
-      Color(0xFFEF4444),
-    ),
-    _AdminMenuItem('Settings', Icons.settings_rounded, Color(0xFF64748B)),
     _AdminMenuItem(
       'Boss Requests',
       Icons.business_center_rounded,
@@ -700,8 +686,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     : _selectedIndex == 4
                     ? const UtilityBillManagementScreen()
                     : _selectedIndex == 5
-                    ? const FraudDetectionScreen()
-                    : _selectedIndex == 10
                     ? const BossRequestsScreen()
                     : _buildPlaceholder(selectedItem),
               ),

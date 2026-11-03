@@ -1,6 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
 
 const Color _usersNavy = Color(0xFF20134D);
 const Color _usersPurple = Color(0xFF7047EB);
@@ -135,6 +138,119 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     return filtered;
   }
 
+  Future<void> _deleteUser(
+    QueryDocumentSnapshot<Map<String, dynamic>> document,
+  ) async {
+    final data = document.data();
+    final name = _text(data['fullName']);
+    final email = _text(data['email']);
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete User?'),
+        content: Text(
+          'Are you sure you want to permanently delete '
+          '${name.isEmpty ? email : name}?\n\n'
+          'This will delete the Firebase Authentication account, '
+          'user profile, and personal wallet. This action cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete User'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    bool loadingDialogOpen = false;
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+
+      if (user == null) {
+        throw Exception('Please sign in again.');
+      }
+
+      final idToken = await user.getIdToken(true);
+
+      if (idToken == null) {
+        throw Exception('Unable to verify your admin account.');
+      }
+
+      if (!mounted) return;
+
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const AlertDialog(
+          content: Row(
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(width: 16),
+              Expanded(child: Text('Deleting user account...')),
+            ],
+          ),
+        ),
+      );
+      loadingDialogOpen = true;
+
+      final response = await http.post(
+        Uri.parse('https://ewallet-boss-backend.onrender.com/admin/deleteUser'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $idToken',
+        },
+        body: jsonEncode({'uid': document.id}),
+      );
+
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+      loadingDialogOpen = false;
+
+      final result = jsonDecode(response.body);
+
+      if (response.statusCode != 200 || result['success'] != true) {
+        throw Exception(result['message'] ?? 'Unable to delete user account.');
+      }
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result['message'] ?? 'User deleted successfully.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      if (loadingDialogOpen && mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        loadingDialogOpen = false;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
   void _showUserDetails(QueryDocumentSnapshot<Map<String, dynamic>> document) {
     final data = document.data();
 
@@ -228,6 +344,23 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
             ),
           ),
           actions: [
+            TextButton.icon(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _deleteUser(document);
+              },
+              icon: const Icon(Icons.delete_outline_rounded),
+              label: const Text('Delete'),
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+            ),
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _showEditUserDialog(document);
+              },
+              icon: const Icon(Icons.edit_rounded),
+              label: const Text('Edit'),
+            ),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: _usersPurple,
@@ -247,6 +380,172 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
         );
       },
     );
+  }
+
+  Future<void> _showEditUserDialog(
+    QueryDocumentSnapshot<Map<String, dynamic>> document,
+  ) async {
+    final data = document.data();
+
+    final nameController = TextEditingController(text: _text(data['fullName']));
+    final phoneController = TextEditingController(text: _text(data['phone']));
+    final accountNumberController = TextEditingController(
+      text: _text(data['accountNumber']),
+    );
+
+    bool isSaving = false;
+    String? errorMessage;
+
+    try {
+      final updated = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              Future<void> saveChanges() async {
+                final fullName = nameController.text.trim();
+                final phone = phoneController.text.trim();
+                final accountNumber = accountNumberController.text.trim();
+
+                if (fullName.isEmpty) {
+                  setDialogState(() {
+                    errorMessage = 'Full name is required.';
+                  });
+                  return;
+                }
+
+                setDialogState(() {
+                  isSaving = true;
+                  errorMessage = null;
+                });
+
+                try {
+                  final user = FirebaseAuth.instance.currentUser;
+
+                  if (user == null) {
+                    throw Exception('Please sign in again.');
+                  }
+
+                  final idToken = await user.getIdToken(true);
+
+                  if (idToken == null) {
+                    throw Exception('Unable to verify your account.');
+                  }
+
+                  final response = await http.post(
+                    Uri.parse(
+                      'https://ewallet-boss-backend.onrender.com/admin/updateUserProfile',
+                    ),
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'Authorization': 'Bearer $idToken',
+                    },
+                    body: jsonEncode({
+                      'uid': document.id,
+                      'fullName': fullName,
+                      'phone': phone,
+                      'accountNumber': accountNumber,
+                    }),
+                  );
+
+                  final result = jsonDecode(response.body);
+
+                  if (response.statusCode != 200 || result['success'] != true) {
+                    throw Exception(
+                      result['message'] ?? 'Unable to update user profile.',
+                    );
+                  }
+
+                  if (dialogContext.mounted) {
+                    Navigator.of(dialogContext).pop(true);
+                  }
+                } catch (e) {
+                  setDialogState(() {
+                    errorMessage = e.toString().replaceFirst('Exception: ', '');
+                    isSaving = false;
+                  });
+                }
+              }
+
+              return AlertDialog(
+                title: const Text('Edit User Profile'),
+                content: SizedBox(
+                  width: 400,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(
+                        controller: nameController,
+                        enabled: !isSaving,
+                        decoration: const InputDecoration(
+                          labelText: 'Full name',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: phoneController,
+                        enabled: !isSaving,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'Phone',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: accountNumberController,
+                        enabled: !isSaving,
+                        keyboardType: TextInputType.text,
+                        decoration: const InputDecoration(
+                          labelText: 'Account Number',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      if (errorMessage != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          errorMessage!,
+                          style: const TextStyle(color: Colors.red),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: isSaving
+                        ? null
+                        : () => Navigator.of(dialogContext).pop(false),
+                    child: const Text('Cancel'),
+                  ),
+                  FilledButton(
+                    onPressed: isSaving ? null : saveChanges,
+                    child: isSaving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Save'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      if (updated == true && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('User profile updated successfully.')),
+        );
+      }
+    } finally {
+      nameController.dispose();
+      phoneController.dispose();
+      accountNumberController.dispose();
+    }
   }
 
   Widget _detailRow(IconData icon, String label, String value, Color color) {

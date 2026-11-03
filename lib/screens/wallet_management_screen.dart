@@ -1,6 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
 
 const Color _walletNavy = Color(0xFF20134D);
 const Color _walletPurple = Color(0xFF7047EB);
@@ -569,6 +572,14 @@ class _WalletManagementScreenState extends State<WalletManagementScreen> {
             ),
           ),
           actions: [
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _editWalletAccountNumber(uid: walletDocument.id, owner: owner);
+              },
+              icon: const Icon(Icons.edit_rounded),
+              label: const Text('Edit User Information'),
+            ),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: _walletPurple,
@@ -588,6 +599,181 @@ class _WalletManagementScreenState extends State<WalletManagementScreen> {
         );
       },
     );
+  }
+
+  Future<void> _editWalletAccountNumber({
+    required String uid,
+    required Map<String, dynamic> owner,
+  }) async {
+    final nameController = TextEditingController(
+      text: _text(owner['fullName']),
+    );
+    final phoneController = TextEditingController(text: _text(owner['phone']));
+    final accountController = TextEditingController(
+      text: _text(owner['accountNumber']),
+    );
+
+    try {
+      final updated = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) {
+          bool isSaving = false;
+          String? errorMessage;
+
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              Future<void> save() async {
+                final fullName = nameController.text.trim();
+                final phone = phoneController.text.trim();
+                final accountNumber = accountController.text.trim();
+
+                if (fullName.isEmpty) {
+                  setDialogState(() {
+                    errorMessage = 'Full name is required.';
+                  });
+                  return;
+                }
+
+                if (accountNumber.isEmpty) {
+                  setDialogState(() {
+                    errorMessage = 'Account number is required.';
+                  });
+                  return;
+                }
+
+                setDialogState(() {
+                  isSaving = true;
+                  errorMessage = null;
+                });
+
+                try {
+                  final user = FirebaseAuth.instance.currentUser;
+                  if (user == null) {
+                    throw Exception('Please sign in again.');
+                  }
+
+                  final token = await user.getIdToken(true);
+                  if (token == null) {
+                    throw Exception('Unable to verify your account.');
+                  }
+
+                  final response = await http.post(
+                    Uri.parse(
+                      'https://ewallet-boss-backend.onrender.com/admin/updateUserProfile',
+                    ),
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'Authorization': 'Bearer $token',
+                    },
+                    body: jsonEncode({
+                      'uid': uid,
+                      'fullName': fullName,
+                      'phone': phone,
+                      'accountNumber': accountNumber,
+                    }),
+                  );
+
+                  final result = jsonDecode(response.body);
+
+                  if (response.statusCode != 200 || result['success'] != true) {
+                    throw Exception(
+                      result['message'] ?? 'Unable to update user information.',
+                    );
+                  }
+
+                  if (dialogContext.mounted) {
+                    Navigator.of(dialogContext).pop(true);
+                  }
+                } catch (e) {
+                  setDialogState(() {
+                    errorMessage = e.toString().replaceFirst('Exception: ', '');
+                    isSaving = false;
+                  });
+                }
+              }
+
+              return AlertDialog(
+                title: const Text('Edit User Information'),
+                content: SizedBox(
+                  width: 400,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextField(
+                          controller: nameController,
+                          enabled: !isSaving,
+                          decoration: const InputDecoration(
+                            labelText: 'Full Name',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: phoneController,
+                          enabled: !isSaving,
+                          keyboardType: TextInputType.phone,
+                          decoration: const InputDecoration(
+                            labelText: 'Phone Number',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: accountController,
+                          enabled: !isSaving,
+                          decoration: const InputDecoration(
+                            labelText: 'Account Number',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        if (errorMessage != null) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            errorMessage!,
+                            style: const TextStyle(color: Colors.red),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: isSaving
+                        ? null
+                        : () => Navigator.of(dialogContext).pop(false),
+                    child: const Text('Cancel'),
+                  ),
+                  FilledButton(
+                    onPressed: isSaving ? null : save,
+                    child: isSaving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Save'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      if (updated == true && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('User information updated successfully.'),
+          ),
+        );
+      }
+    } finally {
+      nameController.dispose();
+      phoneController.dispose();
+      accountController.dispose();
+    }
   }
 
   Widget _detailRow(IconData icon, String label, String value, Color color) {
