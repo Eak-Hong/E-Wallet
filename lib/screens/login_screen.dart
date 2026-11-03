@@ -21,6 +21,8 @@ import '../services/language_service.dart';
 import '../services/app_text.dart';
 import '../app_navigator.dart';
 import 'staff_dashboard_screen.dart';
+import '../services/boss_request_service.dart';
+import 'boss_dashboard_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -396,6 +398,21 @@ class _LoginScreenState extends State<LoginScreen> {
       final bool isAdmin = await AdminService.isCurrentUserAdmin();
       final String role = (data['role'] ?? '').toString().trim().toLowerCase();
 
+      bool isBossApproved = false;
+
+      // Check Boss approval only for non-admin and non-staff accounts.
+      if (!isAdmin && role != 'staff') {
+        try {
+        final businessStatus = await BossRequestService.getMyBusiness();
+
+        debugPrint('Boss business status response: $businessStatus');
+
+        isBossApproved = businessStatus['approved'] == true;
+        } catch (e) {
+          debugPrint('Boss approval check failed: $e');
+        }
+      }
+
       if (!mounted) return;
 
       Navigator.pushReplacement(
@@ -408,6 +425,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
             if (role == 'staff') {
               return const StaffDashboardScreen();
+            }
+
+            if (isBossApproved) {
+              return const BossDashboardScreen();
             }
 
             return const DashboardScreen();

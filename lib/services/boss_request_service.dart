@@ -17,6 +17,9 @@ class BossRequestService {
 
   static Uri get _getMyStaffUri => Uri.parse('$_baseUrl/getMyStaff');
 
+  static Uri get _getBusinessWalletUri =>
+      Uri.parse('$_baseUrl/getBusinessWallet');
+
   static Future<String> _getToken() async {
     final user = FirebaseAuth.instance.currentUser;
 
@@ -267,6 +270,138 @@ class BossRequestService {
     if (response.statusCode != 200 || data['success'] != true) {
       throw Exception(
         data['message'] ?? 'Unable to retrieve staff business information.',
+      );
+    }
+
+    return data;
+  }
+
+  /// Retrieve the authenticated user's business wallet.
+  static Future<Map<String, dynamic>> getBusinessWallet() async {
+    final token = await _getToken();
+
+    final response = await http.get(
+      _getBusinessWalletUri,
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+    );
+
+    final data = _decodeResponse(response);
+
+    if (response.statusCode != 200 || data['success'] != true) {
+      throw Exception(data['message'] ?? 'Unable to retrieve business wallet.');
+    }
+
+    return data;
+  }
+
+  /// Retrieve sales visible to the authenticated Boss or Staff member.
+  static Future<List<Map<String, dynamic>>> getBusinessSales() async {
+    final token = await _getToken();
+
+    final response = await http.get(
+      Uri.parse('$_baseUrl/getBusinessSales'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+    );
+
+    final data = _decodeResponse(response);
+
+    if (response.statusCode != 200 || data['success'] != true) {
+      throw Exception(data['message'] ?? 'Unable to retrieve business sales.');
+    }
+
+    final sales = data['sales'];
+    if (sales is! List) return [];
+
+    return sales.map((item) => Map<String, dynamic>.from(item as Map)).toList();
+  }
+
+  /// Retrieve verified business and staff details for a scanned Business QR.
+  static Future<Map<String, dynamic>> getBusinessPaymentDetails({
+    required String businessId,
+    required String staffId,
+  }) async {
+    if (businessId.trim().isEmpty || staffId.trim().isEmpty) {
+      throw ArgumentError('Invalid business payment information.');
+    }
+
+    final token = await _getToken();
+
+    final uri = Uri.parse('$_baseUrl/getBusinessPaymentDetails').replace(
+      queryParameters: {
+        'businessId': businessId.trim(),
+        'staffId': staffId.trim(),
+      },
+    );
+
+    final response = await http.get(
+      uri,
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+    );
+
+    final data = _decodeResponse(response);
+
+    if (response.statusCode != 200 || data['success'] != true) {
+      throw Exception(
+        data['message'] ?? 'Unable to verify business payment details.',
+      );
+    }
+
+    return data;
+  }
+
+  /// Pay a business using the authenticated customer's personal wallet.
+  static Future<Map<String, dynamic>> payBusiness({
+    required String businessId,
+    required String staffId,
+    required double amount,
+    required String pin,
+    required String requestId,
+  }) async {
+    if (businessId.trim().isEmpty ||
+        staffId.trim().isEmpty ||
+        requestId.trim().isEmpty) {
+      throw ArgumentError('Invalid business payment information.');
+    }
+
+    if (amount < 1 || amount > 50000) {
+      throw ArgumentError('Payment amount must be between \$1 and \$50,000.');
+    }
+
+    if (!RegExp(r'^\d{6}$').hasMatch(pin)) {
+      throw ArgumentError('Please enter your six-digit Transfer PIN.');
+    }
+
+    final token = await _getToken();
+
+    final response = await http.post(
+      Uri.parse('$_baseUrl/payBusiness'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'businessId': businessId.trim(),
+        'staffId': staffId.trim(),
+        'amount': amount,
+        'pin': pin,
+        'requestId': requestId.trim(),
+      }),
+    );
+
+    final data = _decodeResponse(response);
+
+    if (response.statusCode != 200 || data['success'] != true) {
+      throw Exception(
+        data['message'] ?? 'Unable to complete business payment.',
       );
     }
 

@@ -8,6 +8,8 @@ import '../services/boss_request_service.dart';
 import '../services/user_service.dart';
 import '../services/onesignal_web_service.dart';
 import 'login_screen.dart';
+import 'business_qr_screen.dart';
+import 'business_sales_screen.dart';
 
 class StaffDashboardScreen extends StatefulWidget {
   const StaffDashboardScreen({super.key});
@@ -203,6 +205,37 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
     );
   }
 
+  Future<void> _openBusinessQr() async {
+    final businessId = business?['businessId']?.toString() ?? '';
+    final staffId = staff?['staffUid']?.toString() ?? '';
+    final businessName = business?['businessName']?.toString() ?? '';
+    final staffName = staff?['name']?.toString() ?? '';
+
+    if (businessId.isEmpty || staffId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Business or Staff information is incomplete.',
+            style: appFont,
+          ),
+        ),
+      );
+      return;
+    }
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BusinessQrScreen(
+          businessId: businessId,
+          staffId: staffId,
+          businessName: businessName,
+          staffName: staffName,
+        ),
+      ),
+    );
+  }
+
   // ============================================================
   // BUILD
   // ============================================================
@@ -382,19 +415,40 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
                     ),
                     const SizedBox(height: 12),
 
-                    _infoCard(
-                      icon: Icons.point_of_sale,
-                      title: 'Business Payments',
-                      value: 'Coming soon',
-                      color: Colors.green,
+                    Card(
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          child: Icon(Icons.qr_code_2, color: Colors.green),
+                        ),
+                        title: Text('Business Payments', style: appFont),
+                        subtitle: Text(
+                          'Show your Business QR code',
+                          style: appFont,
+                        ),
+                        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                        onTap: _openBusinessQr,
+                      ),
                     ),
                     const SizedBox(height: 12),
 
-                    _infoCard(
-                      icon: Icons.receipt_long,
-                      title: 'My Sales',
-                      value: 'Coming soon',
-                      color: Colors.orange,
+                    Card(
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          child: Icon(Icons.receipt_long, color: Colors.orange),
+                        ),
+                        title: Text('My Sales', style: appFont),
+                        subtitle: Text('View your sales', style: appFont),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  const BusinessSalesScreen(isBoss: false),
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ],
                 ),

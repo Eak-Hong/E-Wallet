@@ -17,7 +17,9 @@ import 'transaction_screen.dart';
 import 'notification_screen.dart';
 import 'withdraw_money_screen.dart';
 import 'bill_payment_screen.dart';
+import 'business_payment_screen.dart';
 
+import '../services/boss_request_service.dart';
 import '../services/wallet_service.dart';
 import '../services/transaction_service.dart';
 import '../services/user_service.dart';
@@ -32,6 +34,7 @@ import 'package:flutter/foundation.dart';
 import 'package:onesignal_flutter/onesignal_flutter.dart';
 
 import '../services/onesignal_web_service.dart';
+import 'boss_dashboard_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -46,6 +49,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // ============================================================
   String? _lastShownNotificationId;
   bool _isBalanceVisible = true;
+  bool _hasApprovedBusiness = false;
   double _firebaseBalance = 0.0;
 
   // ============================================================
@@ -107,6 +111,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
 
     _loadBalance();
+    _loadBossBusinessAccess();
 
     NotificationService.notificationNotifier.addListener(
       _onNotificationChanged,
@@ -137,6 +142,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
     setState(() {
       _firebaseBalance = balance;
     });
+  }
+
+  Future<void> _loadBossBusinessAccess() async {
+    try {
+      final result = await BossRequestService.getMyBusiness();
+
+      if (!mounted) return;
+
+      setState(() {
+        _hasApprovedBusiness =
+            result['success'] == true &&
+            result['approved'] == true &&
+            result['exists'] == true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        _hasApprovedBusiness = false;
+      });
+    }
   }
 
   // ============================================================
@@ -1277,6 +1303,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ],
             ),
             actions: [
+              if (_hasApprovedBusiness)
+                IconButton(
+                  icon: Icon(
+                    Icons.storefront_outlined,
+                    color: primaryTextColor,
+                  ),
+                  tooltip: 'Business Wallet',
+                  onPressed: () {
+                    Navigator.pushReplacement(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const BossDashboardScreen(),
+                      ),
+                    );
+                  },
+                ),
               ValueListenableBuilder<int>(
                 valueListenable: NotificationService.notificationNotifier,
                 builder: (context, _, child) {
@@ -1489,6 +1531,71 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               final Map<String, dynamic> data = jsonDecode(
                                 qrData,
                               );
+
+                              if (data['type'] == 'business_payment') {
+                                final businessId =
+                                    data['businessId']?.toString().trim() ?? '';
+                                final staffId =
+                                    data['staffId']?.toString().trim() ?? '';
+
+                                if (businessId.isEmpty || staffId.isEmpty) {
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        AppText.get('invalid_qr'),
+                                        style: appFont,
+                                      ),
+                                    ),
+                                  );
+                                  return;
+                                }
+
+                                final details =
+                                    await BossRequestService.getBusinessPaymentDetails(
+                                      businessId: businessId,
+                                      staffId: staffId,
+                                    );
+
+                                if (!context.mounted) return;
+
+                                final business =
+                                    details['business']
+                                        as Map<String, dynamic>?;
+                                final staff =
+                                    details['staff'] as Map<String, dynamic>?;
+
+                                final verifiedBusinessName =
+                                    business?['businessName']?.toString() ?? '';
+                                final verifiedStaffName =
+                                    staff?['staffName']?.toString() ?? '';
+                                final currency =
+                                    business?['currency']?.toString() ?? '';
+
+                                if (verifiedBusinessName.isEmpty ||
+                                    verifiedStaffName.isEmpty ||
+                                    currency.toUpperCase() != 'USD') {
+                                  throw Exception(
+                                    'Business payment details could not be verified.',
+                                  );
+                                }
+
+                                await Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => BusinessPaymentScreen(
+                                      businessId: businessId,
+                                      staffId: staffId,
+                                      businessName: verifiedBusinessName,
+                                      staffName: verifiedStaffName,
+                                    ),
+                                  ),
+                                );
+
+                                if (!context.mounted) return;
+
+                                await _refreshDashboard();
+                                return;
+                              }
 
                               if (data['type'] != 'ewallet') {
                                 messenger.showSnackBar(
