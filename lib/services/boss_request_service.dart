@@ -321,6 +321,34 @@ class BossRequestService {
     return sales.map((item) => Map<String, dynamic>.from(item as Map)).toList();
   }
 
+  /// Retrieve outgoing Business Wallet transfers for the authenticated Boss.
+  static Future<List<Map<String, dynamic>>> getBusinessWalletTransfers() async {
+    final token = await _getToken();
+
+    final response = await http.get(
+      Uri.parse('$_baseUrl/getBusinessWalletTransfers'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+    );
+
+    final data = _decodeResponse(response);
+
+    if (response.statusCode != 200 || data['success'] != true) {
+      throw Exception(
+        data['message'] ?? 'Unable to retrieve Business Wallet transfers.',
+      );
+    }
+
+    final transfers = data['transfers'];
+    if (transfers is! List) return [];
+
+    return transfers
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
+  }
+
   /// Retrieve verified business and staff details for a scanned Business QR.
   static Future<Map<String, dynamic>> getBusinessPaymentDetails({
     required String businessId,
@@ -402,6 +430,52 @@ class BossRequestService {
     if (response.statusCode != 200 || data['success'] != true) {
       throw Exception(
         data['message'] ?? 'Unable to complete business payment.',
+      );
+    }
+
+    return data;
+  }
+
+  /// Transfer money from the Boss Business Wallet to a Personal Wallet.
+  static Future<Map<String, dynamic>> transferBusinessWalletToPersonal({
+    required String recipientUid,
+    required double amount,
+    required String pin,
+    required String requestId,
+  }) async {
+    if (recipientUid.trim().isEmpty || requestId.trim().isEmpty) {
+      throw ArgumentError('Invalid recipient or transfer request.');
+    }
+
+    if (amount < 1 || amount > 50000) {
+      throw ArgumentError('Transfer amount must be between \$1 and \$50,000.');
+    }
+
+    if (!RegExp(r'^\d{6}$').hasMatch(pin)) {
+      throw ArgumentError('Please enter your six-digit Transfer PIN.');
+    }
+
+    final token = await _getToken();
+
+    final response = await http.post(
+      Uri.parse('$_baseUrl/transferBusinessWalletToPersonal'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'recipientUid': recipientUid.trim(),
+        'amount': amount,
+        'pin': pin,
+        'requestId': requestId.trim(),
+      }),
+    );
+
+    final data = _decodeResponse(response);
+
+    if (response.statusCode != 200 || data['success'] != true) {
+      throw Exception(
+        data['message'] ?? 'Unable to complete Business Wallet transfer.',
       );
     }
 

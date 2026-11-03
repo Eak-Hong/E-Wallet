@@ -63,6 +63,114 @@ class OneSignalPaymentService {
     }
   }
 
+  static Future<bool> sendForBusinessPayment({
+    required String paymentId,
+  }) async {
+    try {
+      final User? user = FirebaseAuth.instance.currentUser;
+
+      if (user == null) {
+        debugPrint('Business payment push skipped: user is not signed in.');
+        return false;
+      }
+
+      if (paymentId.trim().isEmpty) {
+        debugPrint('Business payment push skipped: payment ID is empty.');
+        return false;
+      }
+
+      final String? idToken = await user.getIdToken();
+
+      if (idToken == null || idToken.isEmpty) {
+        debugPrint('Business payment push skipped: missing Firebase token.');
+        return false;
+      }
+
+      final http.Response response = await http
+          .post(
+            Uri.parse('$_backendUrl/send-business-payment-notification'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $idToken',
+            },
+            body: jsonEncode({'paymentId': paymentId}),
+          )
+          .timeout(const Duration(seconds: 20));
+
+      debugPrint(
+        'OneSignal business payment response: '
+        '${response.statusCode} ${response.body}',
+      );
+
+      if (response.statusCode != 200) {
+        return false;
+      }
+
+      final dynamic result = jsonDecode(response.body);
+
+      return result is Map<String, dynamic> && result['success'] == true;
+    } catch (e, stackTrace) {
+      debugPrint('OneSignal business payment notification error: $e');
+      debugPrint('$stackTrace');
+      return false;
+    }
+  }
+
+  static Future<bool> sendForBusinessWalletTransfer({
+    required String transferId,
+  }) async {
+    try {
+      final User? user = FirebaseAuth.instance.currentUser;
+
+      if (user == null) {
+        debugPrint('Business transfer push skipped: user is not signed in.');
+        return false;
+      }
+
+      if (transferId.trim().isEmpty) {
+        debugPrint('Business transfer push skipped: transfer ID is empty.');
+        return false;
+      }
+
+      final String? idToken = await user.getIdToken();
+
+      if (idToken == null || idToken.isEmpty) {
+        debugPrint('Business transfer push skipped: missing Firebase token.');
+        return false;
+      }
+
+      final http.Response response = await http
+          .post(
+            Uri.parse(
+              '$_backendUrl/send-business-wallet-transfer-notification',
+            ),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $idToken',
+            },
+            body: jsonEncode({'transferId': transferId}),
+          )
+          .timeout(const Duration(seconds: 20));
+
+      debugPrint(
+        'OneSignal business wallet transfer response: '
+        '${response.statusCode} ${response.body}',
+      );
+
+      if (response.statusCode != 200) {
+        return false;
+      }
+
+      final dynamic result = jsonDecode(response.body);
+
+      return result is Map<String, dynamic> && result['success'] == true;
+    } catch (e, stackTrace) {
+      debugPrint('Business wallet transfer notification error: $e');
+      debugPrint('$stackTrace');
+      return false;
+    }
+  }
+
   static Future<bool> sendForPendingRequest({
     required String requestId,
     required String requestType,
