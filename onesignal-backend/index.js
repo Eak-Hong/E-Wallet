@@ -2065,6 +2065,311 @@ app.post("/reject-withdraw-request", async (req, res) => {
       }
     });
 
+/**
+ * Send Business QR payment notifications to:
+ * - The Boss (business owner)
+ * - The staff member who processed the payment
+ *
+ * The customer can only trigger a notification for their own
+ * completed Business QR payment.
+ */
+app.post("/send-business-payment-notification", async (req, res) => {
+  let paymentRef;
+  let claimed = false;
+
+  try {
+    // 1. Verify Firebase Authentication.
+    const authHeader = req.headers.authorization || "";
+
+    if (!authHeader.startsWith("Bearer ")) {
+      return res.status(401).json({
+        success: false,
+        message: "Missing authentication token.",
+      });
+    }
+
+    const decodedToken = await auth.verifyIdToken(
+      authHeader.substring(7),
+    );
+
+    const customerUid = decodedToken.uid;
+
+    const paymentId = String(
+      req.body?.paymentId || "",
+    ).trim();
+
+    if (
+      !paymentId ||
+      paymentId.includes("/") ||
+      paymentId.length > 200
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid payment ID is required.",
+      });
+    }
+
+    // 2. Read the saved Business QR payment.
+    paymentRef = db
+      .collection("businessTransactions")
+      .doc(paymentId);
+
+    const paymentDoc = await paymentRef.get();
+
+    if (!paymentDoc.exists) {
+      return res.status(404).json({
+        success: false,
+        message: "Business payment not found.",
+      });
+    }
+
+    const payment = paymentDoc.data() || {};
+
+    // The authenticated customer must own this payment.
+    if (payment.customerId !== customerUid) {
+      return res.status(403).json({
+        success: false,
+        message: "You cannot notify another customer's payment.",
+      });
+    }
+
+    if (
+      String(payment.status || "").toLowerCase() !== "completed" ||
+      payment.type !== "business_payment" ||
+      String(payment.paymentMethod || "").toLowerCase() !==
+        "business qr payment"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "This is not a completed Business QR payment.",
+      });
+    }
+
+    // 3. Verify the business owner and seller information.
+    const businessId = String(payment.businessId || "").trim();
+    const ownerId = String(payment.ownerId || "").trim();
+    const staffId = String(payment.staffId || "").trim();
+    const amount = Number(payment.amount);
+
+    if (
+      !businessId ||
+      !ownerId ||
+      !staffId ||
+      businessId.includes("/") ||
+      ownerId.includes("/") ||
+      staffId.includes("/") ||
+      !Number.isFinite(amount) ||
+      amount <= 0
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid business payment information.",
+      });
+    }
+
+    const businessDoc = await db
+      .collection("businesses")
+      .doc(businessId)
+      .get();
+
+    if (
+      !businessDoc.exists ||
+      businessDoc.data()?.ownerId !== ownerId
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "Business owner could not be verified.",
+      });
+    }
+
+    // A Boss who processes their own business payment has
+    // staffId equal to businessId. Remove duplicate recipients.
+    const recipientIds = [
+      ...new Set([ownerId, staffId]),
+    ];
+
+    const businessName = String(
+      payment.businessName || "your business",
+    ).trim();
+
+    const customerName = String(
+      payment.customerName || "A customer",
+    ).trim();
+
+    const notificationTitle = "Business Payment Received";
+
+    const notificationMessage =
+      `${customerName} paid $${amount.toFixed(2)} ` +
+      `to ${businessName}.`;
+
+    // 4. Claim the payment to prevent duplicate notifications.
+    const staleBefore = Date.now() - 2 * 60 * 1000;
+
+    const alreadySent = await db.runTransaction(
+      async (firestoreTransaction) => {
+        const latestDoc = await firestoreTransaction.get(
+          paymentRef,
+        );
+
+        if (!latestDoc.exists) {
+          throw new Error("Business payment no longer exists.");
+        }
+
+        const latest = latestDoc.data() || {};
+
+        if (
+          latest.customerId !== customerUid ||
+          String(latest.status || "").toLowerCase() !== "completed" ||
+          latest.type !== "business_payment"
+        ) {
+          throw new Error("Business payment verification failed.");
+        }
+
+        if (latest.pushNotificationStatus === "sent") {
+          return true;
+        }
+
+        const claimedAt = latest.pushNotificationClaimedAt;
+
+        const claimedMillis =
+          claimedAt && typeof claimedAt.toMillis === "function"
+            ? claimedAt.toMillis()
+            : 0;
+
+        if (
+          latest.pushNotificationStatus === "sending" &&
+          claimedMillis > staleBefore
+        ) {
+          throw new Error(
+            "A business payment notification is already in progress.",
+          );
+        }
+
+        firestoreTransaction.update(paymentRef, {
+          pushNotificationStatus: "sending",
+          pushNotificationClaimedAt:
+            require("firebase-admin/firestore").FieldValue
+              .serverTimestamp(),
+        });
+
+        return false;
+      },
+    );
+
+    if (alreadySent) {
+      return res.status(200).json({
+        success: true,
+        alreadySent: true,
+        message: "Business payment notification was already sent.",
+      });
+    }
+
+    claimed = true;
+
+    // 5. Send one push request to the Boss and the processing staff.
+    const response = await fetch(
+      "https://api.onesignal.com/notifications",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Key ${oneSignalApiKey}`,
+        },
+        body: JSON.stringify({
+          app_id: oneSignalAppId,
+          include_aliases: {
+            external_id: recipientIds,
+          },
+          target_channel: "push",
+          headings: {
+            en: notificationTitle,
+          },
+          contents: {
+            en: notificationMessage,
+          },
+          data: {
+            type: "business_payment_received",
+            transactionId: paymentId,
+            businessId,
+          },
+        }),
+      },
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      await paymentRef.update({
+        pushNotificationStatus: "failed",
+      });
+
+      claimed = false;
+
+      console.error("OneSignal business payment error:", data);
+
+      return res.status(502).json({
+        success: false,
+        message: "OneSignal could not send the business notification.",
+      });
+    }
+
+    // 6. Record that OneSignal accepted the notification request.
+    await paymentRef.update({
+      pushNotificationStatus: "sent",
+      pushNotificationSentAt:
+        require("firebase-admin/firestore").FieldValue
+          .serverTimestamp(),
+    });
+
+    claimed = false;
+
+    console.log(
+      `Business payment notification requested for ${paymentId}. ` +
+      `Recipients: ${recipientIds.join(", ")}`,
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Business payment notification requested.",
+      recipientCount: recipientIds.length,
+      data,
+    });
+  } catch (error) {
+    console.error(
+      "Business payment notification error:",
+      error.message,
+    );
+
+    if (claimed && paymentRef) {
+      try {
+        await paymentRef.update({
+          pushNotificationStatus: "failed",
+        });
+      } catch (updateError) {
+        console.error(
+          "Unable to release business notification claim:",
+          updateError.message,
+        );
+      }
+    }
+
+    if (
+      error.message ===
+      "A business payment notification is already in progress."
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to send business payment notification.",
+    });
+  }
+});
+
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`OneSignal backend running on port ${PORT}`);
