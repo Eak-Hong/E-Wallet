@@ -2370,6 +2370,304 @@ app.post("/send-business-payment-notification", async (req, res) => {
   }
 });
 
+// ============================================================
+// BUSINESS WALLET TRANSFER RECEIVED NOTIFICATION
+// Sends a push notification ONLY to the Personal Wallet recipient.
+// ============================================================
+
+app.post("/send-business-wallet-transfer-notification", async (req, res) => {
+  let transferRef;
+  let claimed = false;
+
+  try {
+    // 1. Authenticate the Boss.
+    const authHeader = req.headers.authorization || "";
+
+    if (!authHeader.startsWith("Bearer ")) {
+      return res.status(401).json({
+        success: false,
+        message: "Missing authentication token.",
+      });
+    }
+
+    const decodedToken = await auth.verifyIdToken(
+      authHeader.substring(7),
+    );
+
+    const bossUid = decodedToken.uid;
+
+    const transferId = String(
+      req.body?.transferId || "",
+    ).trim();
+
+    if (
+      !transferId ||
+      transferId.includes("/") ||
+      transferId.length > 200
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid transfer ID is required.",
+      });
+    }
+
+    // 2. Read the completed Business Wallet transfer.
+    transferRef = db
+      .collection("businessWalletTransactions")
+      .doc(transferId);
+
+    const transferDoc = await transferRef.get();
+
+    if (!transferDoc.exists) {
+      return res.status(404).json({
+        success: false,
+        message: "Business Wallet transfer not found.",
+      });
+    }
+
+    const transfer = transferDoc.data() || {};
+
+    // 3. Verify that the authenticated user owns this transfer.
+    const businessId = String(
+      transfer.businessId || "",
+    ).trim();
+
+    const ownerId = String(
+      transfer.ownerId || "",
+    ).trim();
+
+    const recipientUid = String(
+      transfer.recipientUid || "",
+    ).trim();
+
+    const amount = Number(transfer.amount);
+
+    if (
+      businessId !== bossUid ||
+      ownerId !== bossUid
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You cannot notify another Boss's transfer.",
+      });
+    }
+
+    if (
+      !recipientUid ||
+      recipientUid.includes("/") ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      String(transfer.status || "").toLowerCase() !== "completed" ||
+      transfer.type !== "business_wallet_transfer_out" ||
+      String(transfer.paymentMethod || "").toLowerCase() !==
+        "business wallet transfer"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid or incomplete Business Wallet transfer.",
+      });
+    }
+
+    // 4. Verify the business owner.
+    const businessDoc = await db
+      .collection("businesses")
+      .doc(businessId)
+      .get();
+
+    if (
+      !businessDoc.exists ||
+      businessDoc.data()?.ownerId !== bossUid
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "Business owner could not be verified.",
+      });
+    }
+
+    const businessName = String(
+      transfer.businessName || "A business",
+    ).trim();
+
+    const notificationTitle = "Business Wallet Transfer Received";
+
+    const notificationMessage =
+      `You received $${amount.toFixed(2)} from ` +
+      `${businessName} in your Personal Wallet.`;
+
+    // 5. Claim this transfer to prevent duplicate notifications.
+    const staleBefore = Date.now() - 2 * 60 * 1000;
+
+    const alreadySent = await db.runTransaction(
+      async (firestoreTransaction) => {
+        const latestDoc = await firestoreTransaction.get(
+          transferRef,
+        );
+
+        if (!latestDoc.exists) {
+          throw new Error("Business Wallet transfer no longer exists.");
+        }
+
+        const latest = latestDoc.data() || {};
+
+        if (
+          latest.businessId !== bossUid ||
+          latest.ownerId !== bossUid ||
+          latest.recipientUid !== recipientUid ||
+          String(latest.status || "").toLowerCase() !== "completed" ||
+          latest.type !== "business_wallet_transfer_out"
+        ) {
+          throw new Error("Business Wallet transfer verification failed.");
+        }
+
+        if (latest.recipientPushNotificationStatus === "sent") {
+          return true;
+        }
+
+        const claimedAt =
+          latest.recipientPushNotificationClaimedAt;
+
+        const claimedMillis =
+          claimedAt && typeof claimedAt.toMillis === "function"
+            ? claimedAt.toMillis()
+            : 0;
+
+        if (
+          latest.recipientPushNotificationStatus === "sending" &&
+          claimedMillis > staleBefore
+        ) {
+          throw new Error(
+            "A transfer notification is already in progress.",
+          );
+        }
+
+        firestoreTransaction.update(transferRef, {
+          recipientPushNotificationStatus: "sending",
+          recipientPushNotificationClaimedAt:
+            require("firebase-admin/firestore").FieldValue
+              .serverTimestamp(),
+        });
+
+        return false;
+      },
+    );
+
+    if (alreadySent) {
+      return res.status(200).json({
+        success: true,
+        alreadySent: true,
+        message: "Transfer notification was already sent.",
+      });
+    }
+
+    claimed = true;
+
+    // 6. Send ONLY to the Personal Wallet recipient.
+    const response = await fetch(
+      "https://api.onesignal.com/notifications",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Key ${oneSignalApiKey}`,
+        },
+        body: JSON.stringify({
+          app_id: oneSignalAppId,
+          include_aliases: {
+            external_id: [recipientUid],
+          },
+          target_channel: "push",
+          headings: {
+            en: notificationTitle,
+          },
+          contents: {
+            en: notificationMessage,
+          },
+          data: {
+            type: "business_wallet_transfer_received",
+            transactionId: transferId,
+            businessId,
+          },
+        }),
+      },
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      await transferRef.update({
+        recipientPushNotificationStatus: "failed",
+      });
+
+      claimed = false;
+
+      console.error(
+        "OneSignal business wallet transfer error:",
+        data,
+      );
+
+      return res.status(502).json({
+        success: false,
+        message: "OneSignal could not send the transfer notification.",
+      });
+    }
+
+    // 7. Record successful notification request.
+    await transferRef.update({
+      recipientPushNotificationStatus: "sent",
+      recipientPushNotificationSentAt:
+        require("firebase-admin/firestore").FieldValue
+          .serverTimestamp(),
+    });
+
+    claimed = false;
+
+    console.log(
+      `Business Wallet transfer notification requested for ${transferId}. ` +
+      `Recipient: ${recipientUid}`,
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Transfer notification requested.",
+      recipientCount: 1,
+      data,
+    });
+  } catch (error) {
+    console.error(
+      "Business Wallet transfer notification error:",
+      error.message,
+    );
+
+    if (claimed && transferRef) {
+      try {
+        await transferRef.update({
+          recipientPushNotificationStatus: "failed",
+        });
+      } catch (updateError) {
+        console.error(
+          "Unable to release transfer notification claim:",
+          updateError.message,
+        );
+      }
+    }
+
+    if (
+      error.message ===
+      "A transfer notification is already in progress."
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to send transfer notification.",
+    });
+  }
+});
+
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`OneSignal backend running on port ${PORT}`);
