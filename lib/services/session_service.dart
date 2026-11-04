@@ -1,6 +1,6 @@
 
 import 'dart:math';
-
+import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -32,16 +32,22 @@ class SessionService {
 
     final prefs = await SharedPreferences.getInstance();
     final token = _generateToken();
+        debugPrint('========== SESSION CREATE DEBUG ==========');
+    debugPrint('Creating session for UID: $uid');
+    debugPrint('New token hash: ${token.hashCode}');
 
     // Save the new active session to Firestore.
     await _firestore.collection('sessions').doc(uid).set({
       'token': token,
       'updatedAt': FieldValue.serverTimestamp(),
     });
+    debugPrint('SESSION CREATE: Firestore write completed');
 
     // Save this device's token locally for PWA persistence.
     await prefs.setString(_tokenKey(uid), token);
     await prefs.setBool(_verifiedKey(uid), true);
+    debugPrint('SESSION CREATE: Local token saved');
+
   }
 
   // Check whether this device previously completed login verification.
@@ -59,19 +65,32 @@ class SessionService {
   }
 
   // Emits false if another login replaces this device's session.
-  static Stream<bool> watchSession(String uid, String token) {
-    return _firestore
-        .collection('sessions')
-        .doc(uid)
-        .snapshots()
-        .map((snapshot) {
-      final data = snapshot.data();
+static Stream<bool> watchSession(String uid, String token) {
+  return _firestore
+      .collection('sessions')
+      .doc(uid)
+      .snapshots()
+      .map((snapshot) {
+    final data = snapshot.data();
+    final firestoreToken = data?['token'];
 
-      return snapshot.exists &&
-          data != null &&
-          data['token'] == token;
-    });
-  }
+    final matches = snapshot.exists &&
+        firestoreToken != null &&
+        firestoreToken == token;
+
+    debugPrint('========== SESSION WATCH DEBUG ==========');
+    debugPrint('Session UID: $uid');
+    debugPrint('Document exists: ${snapshot.exists}');
+    debugPrint('Firestore token exists: ${firestoreToken != null}');
+    debugPrint('Local token hash: ${token.hashCode}');
+    debugPrint(
+      'Firestore token hash: ${firestoreToken is String ? firestoreToken.hashCode : null}',
+    );
+    debugPrint('Token matches: $matches');
+
+    return matches;
+  });
+}
 
   // Clear local session data when this device signs out.
   static Future<void> clearLocalSession(String uid) async {

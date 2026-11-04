@@ -378,6 +378,10 @@ class _LoginScreenState extends State<LoginScreen> {
       // 2FA DISABLED
       // → CREATE SESSION AND CONNECT NOTIFICATIONS
 
+      // Stop the previous monitor before replacing the session token.
+      await SessionMonitor.stop();
+
+      // Create the new session.
       await SessionService.createSession(userId);
 
       // Start monitoring this login session.
