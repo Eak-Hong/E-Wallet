@@ -1,10 +1,8 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class AdminService {
-  static final FirebaseFirestore _firestore =
-      FirebaseFirestore.instance;
+  static final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   static Future<bool> isCurrentUserAdmin() async {
     final user = FirebaseAuth.instance.currentUser;
@@ -22,14 +20,16 @@ class AdminService {
       throw Exception('Admin access required.');
     }
 
-    final userCountSnapshot =
-        await _firestore.collection('users').count().get();
+    final userCountSnapshot = await _firestore
+        .collection('users')
+        .count()
+        .get();
 
-    final walletCountSnapshot =
-        await _firestore.collection('wallets').count().get();
+    final walletSnapshot = await _firestore.collection('wallets').get();
 
-    final transactionSnapshot =
-        await _firestore.collection('transactions').get();
+    final transactionSnapshot = await _firestore
+        .collection('transactions')
+        .get();
 
     double transactionVolume = 0;
 
@@ -44,7 +44,7 @@ class AdminService {
 
     return {
       'totalUsers': userCountSnapshot.count ?? 0,
-      'totalWallets': walletCountSnapshot.count ?? 0,
+      'totalWallets': walletSnapshot.size,
       'totalTransactions': transactionSnapshot.size,
       'transactionVolume': transactionVolume,
     };

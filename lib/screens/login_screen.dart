@@ -279,6 +279,23 @@ class _LoginScreenState extends State<LoginScreen> {
       }
 
       final Map<String, dynamic> data = userDoc.data()!;
+      // Reject disabled accounts before initializing the user session.
+      if (data['accountDisabled'] == true) {
+        await FirebaseAuth.instance.signOut();
+
+        if (!mounted) return;
+
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Your account has been disabled. Please contact the administrator.',
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+
+        return;
+      }
 
       // ========================================================
       // SET CURRENT USER
@@ -403,11 +420,11 @@ class _LoginScreenState extends State<LoginScreen> {
       // Check Boss approval only for non-admin and non-staff accounts.
       if (!isAdmin && role != 'staff') {
         try {
-        final businessStatus = await BossRequestService.getMyBusiness();
+          final businessStatus = await BossRequestService.getMyBusiness();
 
-        debugPrint('Boss business status response: $businessStatus');
+          debugPrint('Boss business status response: $businessStatus');
 
-        isBossApproved = businessStatus['approved'] == true;
+          isBossApproved = businessStatus['approved'] == true;
         } catch (e) {
           debugPrint('Boss approval check failed: $e');
         }
@@ -456,12 +473,13 @@ class _LoginScreenState extends State<LoginScreen> {
           message = 'Invalid email address.';
           break;
 
-        case 'user-disabled':
-          message = 'This account has been disabled.';
-          break;
-
         case 'too-many-requests':
           message = 'Too many attempts. Please try again later.';
+          break;
+
+        case 'user-disabled':
+          message =
+              'Your account has been disabled. Please contact the administrator.';
           break;
 
         default:

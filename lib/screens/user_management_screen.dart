@@ -138,6 +138,131 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     return filtered;
   }
 
+  Future<void> _setUserDisabled(
+    QueryDocumentSnapshot<Map<String, dynamic>> document,
+    bool disabled,
+  ) async {
+    final data = document.data();
+    final name = _text(data['fullName']);
+    final displayName = name.isEmpty ? _text(data['email']) : name;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(disabled ? 'Disable User?' : 'Enable User?'),
+        content: Text(
+          disabled
+              ? 'Are you sure you want to disable $displayName?\n\n'
+                    'They will not be able to sign in or use their personal wallet. '
+                    'Their balance, profile, and transaction history will be preserved.'
+              : 'Are you sure you want to enable $displayName?\n\n'
+                    'They will be able to sign in and use their personal wallet again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: disabled ? Colors.orange : _usersGreen,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(disabled ? 'Disable Account' : 'Enable Account'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    bool loadingDialogOpen = false;
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+
+      if (user == null) {
+        throw Exception('Please sign in again.');
+      }
+
+      final idToken = await user.getIdToken(true);
+
+      if (idToken == null) {
+        throw Exception('Unable to verify your admin account.');
+      }
+
+      if (!mounted) return;
+
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => AlertDialog(
+          content: Row(
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  disabled
+                      ? 'Disabling user account...'
+                      : 'Enabling user account...',
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      loadingDialogOpen = true;
+
+      final response = await http.post(
+        Uri.parse(
+          'https://ewallet-boss-backend.onrender.com/admin/setUserDisabled',
+        ),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $idToken',
+        },
+        body: jsonEncode({'uid': document.id, 'disabled': disabled}),
+      );
+
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+      loadingDialogOpen = false;
+
+      final result = jsonDecode(response.body);
+
+      if (response.statusCode != 200 || result['success'] != true) {
+        throw Exception(
+          result['message'] ?? 'Unable to update user account status.',
+        );
+      }
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result['message']),
+          backgroundColor: _usersGreen,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      if (loadingDialogOpen) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
   Future<void> _deleteUser(
     QueryDocumentSnapshot<Map<String, dynamic>> document,
   ) async {
@@ -344,6 +469,25 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
             ),
           ),
           actions: [
+            TextButton.icon(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _setUserDisabled(document, data['accountDisabled'] != true);
+              },
+              icon: Icon(
+                data['accountDisabled'] == true
+                    ? Icons.check_circle_outline_rounded
+                    : Icons.block_rounded,
+              ),
+              label: Text(
+                data['accountDisabled'] == true ? 'Enable' : 'Disable',
+              ),
+              style: TextButton.styleFrom(
+                foregroundColor: data['accountDisabled'] == true
+                    ? _usersGreen
+                    : _usersOrange,
+              ),
+            ),
             TextButton.icon(
               onPressed: () {
                 Navigator.of(dialogContext).pop();
