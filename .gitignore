@@ -56,3 +56,25 @@ node_modules/
 .firebase/
 # Local code backups
 functions/index.js.backup
+
+# Local backup files
+*.backup
+*.bak
+*.before-*
+*.backup-*
+*.single-login-backup
+*.before-format-backup
+*.before-color-fix
+
+# E-Wallet temporary backup files
+assets/animations/pending_backup.json
+assets/animations/pending_before_color_fix.json
+firestore.rules.original-review.txt
+lib/services/transaction_service.dart.withdrawal-backup
+firestore.rules.single-login-backup
+
+# Test files and folders - keep locally, do not upload
+/test/
+/integration_test/
+**/*_test.dart
+**/*.test.dart
