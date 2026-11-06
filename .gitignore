@@ -78,3 +78,12 @@ firestore.rules.single-login-backup
 /integration_test/
 **/*_test.dart
 **/*.test.dart
+
+# Exclude E-Wallet test scripts and test archives
+/functions/create-test-profile.cjs
+/functions/set-test-admin.cjs
+/set-test-admin.cjs
+/test-fraud-*.cjs
+/testing-archive/
+/ios/RunnerTests/
+/macos/RunnerTests/
