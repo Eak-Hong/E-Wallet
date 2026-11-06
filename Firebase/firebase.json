@@ -5,11 +5,11 @@
                                                       "default":  {
                                                                       "projectId":  "e-wallet-83260",
                                                                       "appId":  "1:199321457789:android:9075c5e22be0ddf0030d14",
-                                                                      "fileOutput":  "android/app/google-services.json"
+                                                                      "fileOutput": "android/app/google-services.json"
                                                                   }
                                                   },
                                       "dart":  {
-                                                   "lib/firebase_options.dart":  {
+                                                   "lib/firebase_options.dart": {
                                                                                      "projectId":  "e-wallet-83260",
                                                                                      "configurations":  {
                                                                                                             "android":  "1:199321457789:android:9075c5e22be0ddf0030d14",
@@ -40,7 +40,7 @@
                       }
                   ],
     "hosting":  {
-                    "public":  "build/web",
+                    "public": "../E-Wallet/build/web",
                     "ignore":  [
                                    "firebase.json",
                                    "**/.*",

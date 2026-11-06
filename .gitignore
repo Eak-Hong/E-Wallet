@@ -87,3 +87,49 @@ firestore.rules.single-login-backup
 /testing-archive/
 /ios/RunnerTests/
 /macos/RunnerTests/
+
+# Nested Flutter application
+/E-Wallet/build/
+/E-Wallet/android/app/debug/
+/E-Wallet/android/app/profile/
+/E-Wallet/android/app/release/
+/E-Wallet/ios/RunnerTests/
+/E-Wallet/macos/RunnerTests/
+
+# Firebase Functions local files
+/Firebase/functions/create-test-profile.cjs
+/Firebase/functions/set-test-admin.cjs
+
+# Old backend copies (current versions are in Backends/)
+/onesignal-backend/
+/index.js
+
+# Generated Flutter files in nested project
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.packages
+**/.pub-cache/
+**/.pub/
+**/build/
+**/coverage/
+
+# IDE files
+**/.idea/
+**/*.iml
+
+# Firebase local files
+/Firebase/.firebase/
+**/firebase-debug.log
+**/firestore-debug.log
+
+# Local dependencies and secrets
+**/node_modules/
+**/.env
+**/.env.*
+!**/.env.example
+
+# Local test archives and old project copies
+/testing-archive/
+/onesignal-backend/
+/build/
