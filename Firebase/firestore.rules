@@ -135,6 +135,69 @@ match /transactions/{transactionId} {
       allow read, write: if false;
     }
 
+
+    // E-Wallet App Ratings
+    match /app_ratings/{userId} {
+
+      // Users can read only their own rating.
+        allow read: if request.auth != null
+                    && (
+                      request.auth.uid == userId
+                      || request.auth.token.admin == true
+                    );
+
+      // Create one rating per authenticated user.
+      allow create: if request.auth != null
+                    && request.auth.uid == userId
+                    && accountIsActive(userId)
+                    && request.resource.data.keys().hasAll([
+                      'userId',
+                      'rating',
+                      'feedback',
+                      'createdAt',
+                      'updatedAt'
+                    ])
+                    && request.resource.data.keys().hasOnly([
+                      'userId',
+                      'rating',
+                      'feedback',
+                      'createdAt',
+                      'updatedAt'
+                    ])
+                    && request.resource.data.userId == userId
+                    && request.resource.data.rating is int
+                    && request.resource.data.rating >= 1
+                    && request.resource.data.rating <= 5
+                    && request.resource.data.feedback is string
+                    && request.resource.data.feedback.size() <= 500
+                    && request.resource.data.createdAt is timestamp
+                    && request.resource.data.updatedAt is timestamp;
+
+      // Users can update their own rating and feedback.
+      allow update: if request.auth != null
+                    && request.auth.uid == userId
+                    && accountIsActive(userId)
+                    && request.resource.data.userId == resource.data.userId
+                    && request.resource.data.createdAt == resource.data.createdAt
+                    && request.resource.data.rating is int
+                    && request.resource.data.rating >= 1
+                    && request.resource.data.rating <= 5
+                    && request.resource.data.feedback is string
+                    && request.resource.data.feedback.size() <= 500
+                    && request.resource.data.updatedAt is timestamp
+                    && request.resource.data.diff(resource.data)
+                         .affectedKeys()
+                         .hasOnly([
+                           'rating',
+                           'feedback',
+                           'updatedAt'
+                         ]);
+
+      // Ratings cannot be deleted by clients.
+      allow delete: if false;
+    }
+
+
     match /bossRequests/{requestId} {
       allow read: if request.auth != null
                   && (

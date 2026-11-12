@@ -17,6 +17,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import 'login_screen.dart';
 import '../services/onesignal_web_service.dart';
+import 'package:share_plus/share_plus.dart';
+import 'rating_screen.dart';
 
 class SettingScreen extends StatefulWidget {
   const SettingScreen({super.key});
@@ -135,6 +137,24 @@ class _SettingScreenState extends State<SettingScreen> {
           ],
         );
       },
+    );
+  }
+
+  // ============================================================
+  // SHARE APP
+  // ============================================================
+
+  Future<void> _shareApp() async {
+    const appLink =
+        'https://drive.google.com/file/d/1Y6Vz2qOyF1JmiSRwPD2wa0r07CmSFJcB/view?usp=sharing';
+
+    await SharePlus.instance.share(
+      ShareParams(
+        subject: 'Download E-Wallet',
+        text: 'Download E-Wallet App:\n\n'
+            '$appLink\n\n'
+            'Download the APK on your Android device and install it.',
+      ),
     );
   }
 
@@ -371,7 +391,36 @@ class _SettingScreenState extends State<SettingScreen> {
                   ),
 
                   const SizedBox(height: 10),
+                  // ==================================================
+                  // SHARE APP
+                  // ==================================================
+                  _navigationCard(
+                    language: language,
+                    icon: Icons.share_rounded,
+                    iconColor: Colors.blue,
+                    title: 'Share E-Wallet App',
+                    onTap: _shareApp,
+                  ),
 
+                  const SizedBox(height: 10),
+
+                  // RATE APP
+                  _navigationCard(
+                    language: language,
+                    icon: Icons.star_rounded,
+                    iconColor: Colors.amber,
+                    title: 'Rate E-Wallet',
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const RatingScreen(),
+                        ),
+                      );
+                    },
+                  ),
+
+                  const SizedBox(height: 10),
                   _navigationCard(
                     language: language,
                     icon: Icons.logout_rounded,

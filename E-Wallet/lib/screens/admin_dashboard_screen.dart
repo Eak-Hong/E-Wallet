@@ -13,6 +13,7 @@ import 'package:onesignal_flutter/onesignal_flutter.dart';
 
 import '../services/onesignal_web_service.dart';
 import 'boss_requests_screen.dart';
+import 'rating_management_screen.dart';
 
 const Color _navy = Color(0xFF20134D);
 const Color _purple = Color(0xFF7047EB);
@@ -51,6 +52,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       'Boss Requests',
       Icons.business_center_rounded,
       Color(0xFFFFC857),
+    ),
+    _AdminMenuItem(
+      'Rating Management',
+      Icons.star_rounded,
+      Color(0xFFFFB800),
     ),
   ];
 
@@ -686,8 +692,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     : _selectedIndex == 4
                     ? const UtilityBillManagementScreen()
                     : _selectedIndex == 5
-                    ? const BossRequestsScreen()
-                    : _buildPlaceholder(selectedItem),
+                        ? const BossRequestsScreen()
+                        : _selectedIndex == 6
+                        ? const RatingManagementScreen()
+                        : _buildPlaceholder(selectedItem),
               ),
             ],
           ),

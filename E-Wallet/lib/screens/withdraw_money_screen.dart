@@ -5,8 +5,6 @@ import '../services/notification_service.dart';
 import '../services/wallet_service.dart';
 import '../services/transaction_service.dart';
 import '../services/user_service.dart';
-import '../services/app_notification.dart';
-import '../services/settings_service.dart';
 import '../services/app_text.dart';
 import '../services/language_service.dart';
 import '../services/onesignal_payment_service.dart';
